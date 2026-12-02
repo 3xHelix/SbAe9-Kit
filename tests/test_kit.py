@@ -246,8 +246,8 @@ class BoardsTest(unittest.TestCase):
         self.assertTrue(c.model.provisional)
         self.assertFalse(c.has("head_unit") or c.has("optical_in") or c.has("direct_51"))
         self.assertEqual(c.features["hp_gain"], "software")
-        self.assertIsNone(c.features["optical_out_max"])      # kit 11: no optical out
-        self.assertFalse(c.has_pcm("4p"))                     # nor an encoder PCM
+        self.assertEqual(c.features["optical_out_max"], 192000)  # driver 0.14: optical out
+        self.assertTrue(c.has_pcm("4p") and not c.has("encoder"))  # but no encoder
         self.assertFalse(c.has_pcm("1c"))                     # no optical in
         self.assertEqual(ae9.card_id(), "AE7")
 
@@ -308,10 +308,12 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(len(ae7.features["dac_filter_names"]), ae7.features["dac_filters"])
         self.assertEqual(ae7.features["hp_gain_names"][1], "Normal (32 - 149 ohm)")
         self.assertEqual(ae5.features["optical_out_max"], 96000)
-        # the AE-7 by driver kit 11: no DSD, optical, Speaker Setup; its own rates
-        self.assertFalse(ae7.has("dsd") or ae7.has("speaker_setup") or ae7.features["optical_out_max"])
+        # the AE-7 by driver 0.14: no DSD or encoder; Speaker Setup, optical out; its own rates
+        self.assertFalse(ae7.has("dsd") or ae7.has("encoder"))
+        self.assertTrue(ae7.has("speaker_setup") and ae7.features["optical_out_max"] == 192000)
         self.assertTrue(ae9_.has("speaker_setup") and ae9_.has("dsd"))
-        self.assertEqual(ae7.features["dsp_rates"], (48000,))
+        self.assertEqual(ae7.features["dsp_rates"], (44100, 48000, 88200, 96000))
+        self.assertEqual(ae7.features["mic_rates"], (44100, 48000, 96000))
         self.assertNotIn(176400, ae7.features["direct_rates"])
         self.assertEqual((ae7.features["direct_channels"], ae7.features["formats"]), (2, ("S32_LE",)))
         for k in ("dsp_rates", "direct_rates", "direct_channels", "mic_rates", "whu_rates", "formats"):

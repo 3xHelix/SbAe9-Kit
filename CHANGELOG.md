@@ -2,6 +2,18 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.3.14 (2026-12-01)
+
+- The AE-7 by driver 0.14 (kit 14; still provisional: its speaker setup and
+  optical out aren't tested on a card yet): `speaker_setup` True (levels cut
+  only, max 0 dB: the control's own range says so), `optical_out_max`
+  192000 (PCM 4, silent while Direct Mode plays 44.1 / 88.2 kHz), and
+  `dsp_rates` 44.1 / 48 / 88.2 / 96 kHz (48 only at the driver's test
+  levels). `encoder` stays False: no Dolby / DTS encoder yet, so an Encoder
+  page goes by this feature, not by PCM 4 existing. `mic_rates` stays the
+  checked 44.1 / 48 / 96 (the driver also offers 16 and 88.2 as test rates).
+- `testing.AE7_CARD` has PCM 4p (optical out) again.
+
 ## 0.3.13 (2026-11-24)
 
 - `ae7_waiting()` moves into the kit (it was the same in both apps), with
