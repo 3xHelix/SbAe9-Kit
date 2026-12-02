@@ -2,9 +2,20 @@
 """sbae9kit.testing: the fake AE-9 both apps test against.
 
 No card, no PipeWire, no real settings: tests run against a fake PipeWire
-graph built from a snapshot of the real machine (fixtures/pw_ae9_stereo.json:
-the AE-9 sink and the head unit's Mic / Aux input on driver 0.6.8), with What U Hear, Optical
-In and (optionally) Rear RCA In added the way the driver's PipeWire config adds them.
+graph and ALSA mixer built from snapshots of the real card (tools/snapshot_card.py):
+
+    The defaults (as before 0.4.0):
+    fixtures/pw_ae9_stereo.json     driver 0.6.8 (FIXTURE): sink + mic only; the
+                                    extras come from the old drop-in names
+    fixtures/ae9_controls.json      driver 0.6.8's 36 controls (CONTROLS)
+    The whole card today, opt-in (DRIVER_VERSION, below):
+    fixtures/pw_ae9_live.json       LIVE_FIXTURE: the card profile's device and its
+                                    six nodes (Analog Out, Optical Out, Head Unit
+                                    Mic / Aux, Rear RCA In, What U Hear, Optical In)
+    fixtures/ae9_controls_live.json LIVE_CONTROLS, FakeMixer(live=True): all 75
+                                    mixer controls, in the mode the card was in
+                                    (DSP mode, SBX on: set the one a test needs)
+    fixtures/ae9_card.json          card_info(): version, module options, PCMs
 
     pipewire   FakePipeWire (graph, ports, links, running / idle / suspended,
                levels, a run() dispatcher for PipeWire commands), FakeLinker
@@ -190,5 +201,15 @@ def fake_ae7_pci(root, driver=None, parked=False, slot="0000:07:00.0", point=Tru
 from .pipewire import (  # noqa: E402,F401
     FakeLinker, FakePipeWire, make_fake_capture,
     MIC, MIC_DESC, OPTICAL, OPTICAL_OUT, REAR_RCA, SINK, WHAT_U_HEAR, WUH_OFFSET_DB,
+    FIXTURE, LIVE_FIXTURE, LIVE_OPTICAL, LIVE_REAR_RCA, LIVE_WHAT_U_HEAR,
 )
 
+
+def card_info():
+    """The snapshot's driver facts: {"version", "srcversion", "params", "pcms"}."""
+    import json
+    with open(fixture_path("ae9_card.json")) as f:
+        return json.load(f)
+
+
+DRIVER_VERSION = "0.13.1"   # the driver the live fixtures (LIVE_*) were taken on

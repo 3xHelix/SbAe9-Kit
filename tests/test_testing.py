@@ -13,7 +13,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from sbae9kit import ae9, testing  # noqa: E402
-from sbae9kit.testing import MIC, OPTICAL, SINK, WHAT_U_HEAR  # noqa: E402
+from sbae9kit.testing import MIC, SINK  # noqa: E402
+# The Graph tests run on the whole card (LIVE_FIXTURE): its card profile's names
+from sbae9kit.testing import LIVE_OPTICAL as OPTICAL, LIVE_WHAT_U_HEAR as WHAT_U_HEAR  # noqa: E402
+from sbae9kit.testing import LIVE_REAR_RCA as REAR_RCA  # noqa: E402
 
 MAPS = {2: ["FL", "FR"], 4: ["FL", "FR", "RL", "RR"]}
 
@@ -31,7 +34,7 @@ class Rig(unittest.TestCase):
     def setUp(self):
         self._scale = testing.TIME_SCALE
         testing.TIME_SCALE = 0.04            # 5 s suspend wait -> 0.2 s
-        self.pw = testing.FakePipeWire()
+        self.pw = testing.FakePipeWire(fixture=testing.LIVE_FIXTURE)
         self.Capture = testing.make_fake_capture(self.pw, MAPS, app_name="SbAe9-Test")
 
     def tearDown(self):
@@ -57,50 +60,69 @@ class Rig(unittest.TestCase):
 
 
 class Graph(Rig):
-    def test_the_snapshot_card_with_its_extra_sources(self):
-        names = {o["info"]["props"]["node.name"] for o in self.pw.objects.values() if o["type"].endswith("Node")}
-        self.assertEqual(names, {SINK, MIC, WHAT_U_HEAR, OPTICAL})
-        for n in (SINK, MIC, WHAT_U_HEAR, OPTICAL):
+    def node_names(self, pw=None):
+        pw = pw or self.pw
+        return {o["info"]["props"]["node.name"] for o in pw.objects.values() if o["type"].endswith("Node")}
+
+    def test_the_snapshot_card_has_all_six_nodes(self):
+        self.assertEqual(self.node_names(), {SINK, testing.OPTICAL_OUT, MIC, REAR_RCA,
+                                             WHAT_U_HEAR, OPTICAL})
+        for n in self.node_names():
             self.assertTrue(ae9.is_ae9(self.pw.node(n)["info"]["props"]), n)
             self.assertEqual(self.pw.state(n), "suspended")
-        self.assertEqual(ae9.input_kind(self.pw.node(WHAT_U_HEAR)["info"]["props"]), "what_u_hear")
-        self.assertEqual(ae9.input_kind(self.pw.node(OPTICAL)["info"]["props"]), "optical_in")
+        kinds = {n: ae9.input_kind(self.pw.node(n)["info"]["props"])
+                 for n in (MIC, OPTICAL, WHAT_U_HEAR, REAR_RCA)}
+        self.assertEqual(kinds, {MIC: "mic", OPTICAL: "optical_in", WHAT_U_HEAR: "what_u_hear",
+                                 REAR_RCA: "rear_rca"})
+        self.assertEqual(ae9.output_kind(self.pw.node(SINK)["info"]["props"]), "main")
+        self.assertEqual(ae9.output_kind(self.pw.node(testing.OPTICAL_OUT)["info"]["props"]), "optical_out")
         mic = self.pw.node(MIC)["info"]["props"]
-        self.assertEqual(mic["node.description"], testing.MIC_DESC)   # the driver's head-unit name
-        self.assertEqual(ae9.input_kind(mic), "mic")
+        self.assertEqual(mic["node.description"], testing.MIC_DESC)   # straight from the real card
         sink_ports = {p["info"]["props"]["port.name"]: p["info"]["props"]["port.monitor"]
                       for p in self.pw.ports(self.pw.node(SINK)["id"])}
         self.assertEqual(sink_ports, {"playback_FL": False, "playback_FR": False,
                                       "monitor_FL": True, "monitor_FR": True})
+        # the card profile's device is there too, without a state
+        devs = [o for o in self.pw.objects.values() if o["type"].endswith("Device")]
+        self.assertEqual(len(devs), 1)
+        self.assertTrue(ae9.is_ae9(devs[0]["info"]["props"]))
+        self.assertNotIn("state", devs[0]["info"])
 
-    def test_rear_rca_in_when_asked_for(self):
-        self.assertIsNone(self.pw.node(testing.REAR_RCA))         # off by default
-        pw = testing.FakePipeWire(rear_rca=True)
+    def test_nodes_can_be_left_out(self):
+        pw = testing.FakePipeWire(what_u_hear=False, optical=False, rear_rca=False, optical_out=False,
+                                  fixture=testing.LIVE_FIXTURE)
+        self.assertEqual(self.node_names(pw), {SINK, MIC})
+        pw.card_present(False)
+        self.assertEqual(self.node_names(pw), set())
+        self.assertFalse([o for o in pw.objects.values() if o["type"].endswith("Device")])
+        pw.card_present(True, what_u_hear=True, optical=False)
+        self.assertEqual(self.node_names(pw), {SINK, MIC, WHAT_U_HEAR})
+
+    def test_optical_out_comes_first(self):
+        node = self.pw.node(testing.OPTICAL_OUT)
+        self.assertLess(node["id"], self.pw.node(SINK)["id"])     # first in pw-dump
+        ports = {p["info"]["props"]["port.name"] for p in self.pw.ports(node["id"])}
+        self.assertEqual(ports, {"playback_FL", "playback_FR", "monitor_FL", "monitor_FR"})
+        self.pw.card_present(False)
+        self.assertIsNone(self.pw.node(testing.OPTICAL_OUT))
+        self.pw.card_present(True)
+        self.assertIsNotNone(self.pw.node(testing.OPTICAL_OUT))
+
+    def test_the_default_is_still_driver_0_6_8(self):
+        """The default (as before 0.4.0): driver 0.6.8's snapshot with the
+        drop-in configs' extra inputs; Rear RCA In and Optical Out opt-in."""
+        pw = testing.FakePipeWire()
+        self.assertEqual(self.node_names(pw), {SINK, MIC, testing.WHAT_U_HEAR, testing.OPTICAL})
+        self.assertEqual(testing.WHAT_U_HEAR, "alsa_input.ae9_what_u_hear")
+        self.assertEqual(pw.node(MIC)["info"]["props"]["node.description"], testing.MIC_DESC)
+        pw = testing.FakePipeWire(rear_rca=True, optical_out=True)
         props = pw.node(testing.REAR_RCA)["info"]["props"]
         self.assertEqual((props["node.description"], props["api.alsa.path"]), ("AE-9 Rear RCA In", "hw:AE9,3"))
-        self.assertTrue(ae9.is_ae9(props))
         self.assertEqual(ae9.input_kind(props), "rear_rca")
-        pw.card_present(False)
-        self.assertIsNone(pw.node(testing.REAR_RCA))
-        pw.card_present(True)                                     # comes back with the card
-        self.assertIsNotNone(pw.node(testing.REAR_RCA))
-
-    def test_optical_out_when_asked_for(self):
-        self.assertIsNone(self.pw.node(testing.OPTICAL_OUT))      # off by default
-        pw = testing.FakePipeWire(optical_out=True)
-        node = pw.node(testing.OPTICAL_OUT)
-        props = node["info"]["props"]
-        self.assertEqual((props["media.class"], props["api.alsa.path"]), ("Audio/Sink", "hw:AE9,4"))
-        self.assertTrue(ae9.is_ae9(props))
-        self.assertEqual(ae9.output_kind(props), "optical_out")
-        self.assertEqual(ae9.output_kind(pw.node(SINK)["info"]["props"]), "main")
-        self.assertLess(node["id"], pw.node(SINK)["id"])          # first in pw-dump
-        ports = {p["info"]["props"]["port.name"] for p in pw.ports(node["id"])}
-        self.assertEqual(ports, {"playback_FL", "playback_FR", "monitor_FL", "monitor_FR"})
-        pw.card_present(False)
-        self.assertIsNone(pw.node(testing.OPTICAL_OUT))
-        pw.card_present(True)
-        self.assertIsNotNone(pw.node(testing.OPTICAL_OUT))
+        out = pw.node(testing.OPTICAL_OUT)["info"]["props"]
+        self.assertEqual((out["api.alsa.path"], ae9.output_kind(out)), ("hw:AE9,4", "optical_out"))
+        self.assertLess(pw.node(testing.OPTICAL_OUT)["id"], pw.node(SINK)["id"])
+        self.assertEqual(testing.card_info()["version"], testing.DRIVER_VERSION)
 
     def test_reads_like_pw_dump(self):
         v0 = self.pw.version

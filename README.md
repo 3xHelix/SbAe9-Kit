@@ -62,7 +62,7 @@ that app's tests, so changes to the kit always start here.
 | `glass` | See-through backgrounds on any palette, with KDE's blur behind |
 | `desktop` | UI scale, the XWayland choice (scaled UI or Glass), the window's X11 name for docks, relaunching, the app icon |
 | `frame` | The frameless window's title bar (drag, double-click) and edge grips |
-| `testing` | The fake AE-9: a fake PipeWire graph from a snapshot of the real card (states, links, What U Hear, silent restarts, the card dropping out), fake `pw-link` and `pw-record`, fake sysfs and `/proc/asound` trees for card detection, and a fake `ae9-reload` notice. `testing.mixer` is the fake ALSA mixer. Tests only |
+| `testing` | The fake AE-9, from snapshots of a real card (driver 0.6.8 by default; the whole card as the driver has it today with `live=True` / `LIVE_FIXTURE`, `testing.DRIVER_VERSION`): a fake PipeWire graph (states, links, What U Hear, silent restarts, the card dropping out), fake `pw-link` and `pw-record`, fake sysfs and `/proc/asound` trees for card detection, and a fake `ae9-reload` notice. `testing.mixer` is the fake ALSA mixer, with the driver's Direct Mode / SBX rule. Tests only |
 | `vendor` | The check that an app's copy matches its MANIFEST |
 
 Nothing in the kit keeps state. The apps keep their own settings and pass
@@ -86,6 +86,8 @@ show and how to word them.
 ## Tools
 
 - `tools/sync_kit.py` copies the kit into the apps (see above).
+- `tools/snapshot_card.py OUT_DIR` snapshots the real card (read-only) to
+  refresh the fake one's fixtures. Review the diff before copying them in.
 - `tools/make_icons.py` cuts an app's icon PNGs, 16 to 512 px, from square
   artwork.
 

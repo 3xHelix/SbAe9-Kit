@@ -7,12 +7,12 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sbae9kit import mixer as alsa  # noqa: E402
-from sbae9kit.testing.mixer import FakeMixer, load_controls  # noqa: E402
+from sbae9kit.testing.mixer import LIVE_CONTROLS, FakeMixer, load_controls  # noqa: E402
 
 
 class FakeMixerTest(unittest.TestCase):
     def setUp(self):
-        self.m = FakeMixer(0)
+        self.m = FakeMixer(0, live=True)    # the whole card; the default is driver 0.6.8
 
     def tearDown(self):
         self.m.close()
@@ -29,9 +29,66 @@ class FakeMixerTest(unittest.TestCase):
         self.assertEqual(m.read_events(), [(c.numid, alsa.EVENT_MASK_VALUE)])
 
     def test_starts_from_the_real_snapshot(self):
-        self.assertEqual(len(self.m.controls), len(load_controls()))
+        self.assertEqual(len(self.m.controls), len(load_controls(LIVE_CONTROLS)))
         self.assertTrue(self.m.has("Direct Mode Switch"))
         self.assertIs(FakeMixer.last, self.m)
+        # the driver's controls, as the real card has them (testing.DRIVER_VERSION)
+        for name in ("Card Model", "Card Answering", "Driver Health", "Optical Out Playback Switch",
+                     "IEC958 Playback Default", "Mic Gain Capture Volume", "Headphone Profile",
+                     "Head Unit 3.5mm Phones Plugged", "DAC Filter"):
+            self.assertTrue(self.m.has(name), name)
+        self.assertFalse(self.m.has("XLR Gain Capture Volume"))       # renamed after 0.9.2
+        self.assertFalse(self.m.controls["Card Answering"].writable)
+        # the snapshot's own state follows the driver's rule, whichever mode it was taken in
+        self.assertEqual(self.m.controls["SBX Switch"].inactive, bool(self.m.get("Direct Mode Switch")))
+        self.assertEqual(len(self.m.get_iec958("IEC958 Playback Con Mask")), 24)
+        old = FakeMixer(0)
+        self.addCleanup(old.close)
+        self.assertTrue(old.has("XLR Gain Capture Volume"))
+        self.assertEqual(len(old.controls), 36)
+
+    def test_driver_rules_direct_mode_and_sbx(self):
+        m = self.m
+        m.direct_mode(sbx=False)                                       # whatever the snapshot had
+        self.assertTrue(m.get("Direct Mode Switch") and m.controls["SBX Switch"].inactive)
+        self.assertEqual(m.get("IEC958 Playback Default"), 4)          # the real get()'s int view
+        self.assertEqual(m.get("IEC958 Playback Con Mask"), 6)
+        sbx = m.controls["SBX Switch"]
+        m.read_events()
+        m.set("SBX Switch", not m.get("SBX Switch"))                   # locked with Direct Mode on
+        self.assertFalse(m.get("SBX Switch"))
+        self.assertEqual(m.read_events(), [(sbx.numid, alsa.EVENT_MASK_VALUE)])
+        m.dsp_mode()                                                   # Direct Mode off
+        self.assertFalse(sbx.inactive)
+        self.assertFalse(m.controls["Speaker Config"].inactive)
+        self.assertFalse(m.controls["Headphone Profile"].inactive)
+        self.assertTrue(m.controls["FX Crystalizer Switch"].inactive)  # needs SBX on too
+        self.assertTrue(m.controls["EQ Preset"].inactive)
+        m.read_events()
+        m.set("SBX Switch", True)
+        self.assertFalse(m.controls["FX Crystalizer Switch"].inactive)
+        self.assertFalse(m.controls["Scout Mode Switch"].inactive)
+        ev = m.read_events()
+        self.assertEqual(ev[0], (sbx.numid, alsa.EVENT_MASK_VALUE))
+        self.assertIn((m.controls["EQ Preset"].numid, alsa.EVENT_MASK_INFO), ev)
+        self.assertFalse(m.controls["Direct Mode Switch"].inactive)
+        m.external("Direct Mode Switch", True)                         # back: all greyed again
+        self.assertTrue(all(m.controls[n].inactive for n in m.controls
+                            if n.startswith(("FX ", "EQ ", "Speaker ")) or n == "SBX Switch"))
+        self.assertTrue(m.get("SBX Switch"))                           # keeps its value
+        old = FakeMixer(0)        # 0.6.8: no rule
+        self.addCleanup(old.close)
+        old.set("SBX Switch", True)
+        self.assertTrue(old.get("SBX Switch"))
+        self.assertFalse(old.controls["FX Bass Switch"].inactive)
+
+    def test_adding_a_control_it_has_replaces_it(self):
+        c = self.m.controls["Optical Out Playback Switch"]
+        n = len(self.m.controls)
+        d = self.m.add_bool("Optical Out Playback Switch", True, writable=False)
+        self.assertEqual((d.numid, len(self.m.controls), len(self.m.by_numid)), (c.numid, n, n))
+        self.assertIs(self.m.by_numid[c.numid], d)
+        self.assertTrue(self.m.get("Optical Out Playback Switch"))
 
     def test_writes_are_logged_and_come_back_as_events(self):
         self.m.set("Head Unit Output", "Headphones")
@@ -47,11 +104,11 @@ class FakeMixerTest(unittest.TestCase):
         self.assertEqual(len(self.m.read_events()), 1)
 
     def test_inactive_controls_keep_their_value_and_send_info(self):
-        self.m.set_inactive("SBX Switch")
-        c = self.m.refresh_info(self.m.controls["SBX Switch"].numid)
+        self.m.set_inactive("FX Bass Switch")
+        c = self.m.refresh_info(self.m.controls["FX Bass Switch"].numid)
         self.assertTrue(c.inactive)
-        self.m.set("SBX Switch", True)                 # still writable, like the real card
-        self.assertTrue(self.m.get("SBX Switch"))
+        self.m.set("FX Bass Switch", True)             # still writable, kept for later, like the card
+        self.assertTrue(self.m.get("FX Bass Switch"))
         masks = [mask for _, mask in self.m.read_events()]
         self.assertEqual(masks, [alsa.EVENT_MASK_INFO, alsa.EVENT_MASK_VALUE])
 

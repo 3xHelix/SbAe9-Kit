@@ -2,6 +2,34 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.0 (2026-12-01)
+
+The whole card, as driver 0.13.1 has it, taken from a real AE-9: an opt-in
+fake for tests. **Nothing changes by default**: `FakeMixer()` and
+`FakePipeWire()` are still driver 0.6.8's card with the drop-in names, so
+apps move to the live card test by test; a later kit can flip the default.
+
+- `testing.mixer`: `FakeMixer(live=True)` is the live card's 75 controls
+  (`LIVE_CONTROLS`: Card Model, Card Answering, Driver Health, Optical Out,
+  IEC958, Mic Gain, Headphone Profile, the head unit's plugs, DAC Filter,
+  ...), with the driver's one inactive rule on (`driver_rules=`): with Direct
+  Mode on, SBX and the speaker controls grey out and an SBX write is refused
+  (snaps back with a value event); FX, EQ and Scout Mode also need SBX on; a
+  change sends an INFO event. The snapshot keeps the mode the card was in
+  (DSP mode, SBX on): set the one a test needs with `direct_mode(sbx=)` or
+  `dsp_mode(sbx=)`. Also `apply_driver_rules()`, `dsp_stage(name)`,
+  `DIRECT`, `SBX`.
+- On any FakeMixer: `get()` on an IEC958 control returns an int, as the real
+  mixer does; `add_*()` replaces a control it already has, keeping its numid.
+- `testing.pipewire`: `FakePipeWire(fixture=LIVE_FIXTURE)` is the live
+  card's PipeWire objects: its card profile's device and six nodes, with
+  Rear RCA In and Optical Out on by default, named `LIVE_OPTICAL`,
+  `LIVE_WHAT_U_HEAR`, `LIVE_REAR_RCA` (`alsa_input.pci-0000_06_00.0.*`).
+- `testing.card_info()` (the live card's driver version, module options,
+  PCMs) and `testing.DRIVER_VERSION` ("0.13.1").
+- `tools/snapshot_card.py OUT_DIR`: snapshot the real card (read-only) to
+  refresh the live fixtures.
+
 ## 0.3.14 (2026-12-01)
 
 - The AE-7 by driver 0.14 (kit 14; still provisional: its speaker setup and
