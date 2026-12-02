@@ -2,6 +2,19 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.1 (2026-12-01)
+
+- The driver's "Card Model" control (driver 0.13.0+) in the kit, as both
+  apps had it: `read_card_model(index)` (read only, `amixer cget`, never the
+  kit's mixer, so listen-only apps can use it; None on older drivers or
+  when amixer can't), `our_card_numbers()` (the ALSA cards bound to our
+  driver, recognised or not), `card_models()` ({card number: model}) and
+  `detect_cards()` (find_cards() told each card's Card Model, so a card
+  only its Card Model names is found). In `boards`, through `ae9`.
+  `current()` and `card_id()` don't ask amixer: unchanged.
+- `testing.fake_card_models(models)` / `real_card_models()`: Card Model
+  answers for tests, without amixer.
+
 ## 0.4.0 (2026-12-01)
 
 The whole card, as driver 0.13.1 has it, taken from a real AE-9: an opt-in

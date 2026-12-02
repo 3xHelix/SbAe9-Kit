@@ -198,6 +198,29 @@ def fake_ae7_pci(root, driver=None, parked=False, slot="0000:07:00.0", point=Tru
     return dev
 
 
+_REAL_READ_CARD_MODEL = []
+
+
+def fake_card_models(models=None):
+    """Make boards.read_card_model() answer from `models` ({ALSA card number:
+    "Sound Blaster AE-9"}) instead of running amixer, so detect_cards() and
+    card_models() see what a test says. Returns that dict: change it as the
+    test goes. Undo with real_card_models()."""
+    from .. import boards
+    models = {} if models is None else models
+    if not _REAL_READ_CARD_MODEL:
+        _REAL_READ_CARD_MODEL.append(boards.read_card_model)
+    boards.read_card_model = lambda index: models.get(index)
+    return models
+
+
+def real_card_models():
+    """Undo fake_card_models(): boards.read_card_model() runs amixer again."""
+    from .. import boards
+    if _REAL_READ_CARD_MODEL:
+        boards.read_card_model = _REAL_READ_CARD_MODEL.pop()
+
+
 from .pipewire import (  # noqa: E402,F401
     FakeLinker, FakePipeWire, make_fake_capture,
     MIC, MIC_DESC, OPTICAL, OPTICAL_OUT, REAR_RCA, SINK, WHAT_U_HEAR, WUH_OFFSET_DB,

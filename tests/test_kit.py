@@ -189,6 +189,45 @@ class BoardsTest(unittest.TestCase):
     def tree(self, *cards):
         return self.t.fake_sound_tree(self.tmp, cards)
 
+    def test_card_model(self):
+        t, b = self.t, self.boards
+        renamed = ("Studio", "HD-Audio", "HD-Audio at 0xfc004000 irq 45", None,
+                   t.AE9_CARD[4], ("0p", "0c"))              # only "Card Model" can name it
+        self.tree(t.HDMI_CARD, t.AE9_CARD, t.USB_CARD, renamed, t.AE7_INTREE)
+        self.assertEqual(ae9.our_card_numbers(), [1, 3])        # bound to our driver, known or not
+        models = t.fake_card_models()
+        self.addCleanup(t.real_card_models)
+        self.assertEqual(ae9.card_models(), {})                 # a driver before 0.13.0
+        self.assertEqual([(c.index, c.source) for c in ae9.detect_cards()], [(1, "card_id")])
+        models.update({1: "Sound Blaster AE-9", 3: "Sound Blaster AE-7", 0: "never asked"})
+        self.assertEqual(ae9.card_models(), {1: "Sound Blaster AE-9", 3: "Sound Blaster AE-7"})
+        self.assertEqual([(c.index, c.id, c.short, c.source) for c in ae9.detect_cards()],
+                         [(1, "AE9", "AE-9", "card_model"), (3, "Studio", "AE-7", "card_model")])
+        self.assertEqual(ae9.read_card_model(3), "Sound Blaster AE-7")   # ae9's follows the fake
+        t.real_card_models()
+        self.assertIsNot(b.read_card_model, ae9.read_card_model)
+
+    def test_read_card_model_asks_amixer(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        b = self.boards
+        out = ("numid=76,iface=CARD,name='Card Model'\n"
+               "  ; type=ENUMERATED,access=r-------,values=1,items=1\n"
+               "  ; Item #0 'Sound Blaster AE-9'\n  : values=0\n")
+        with mock.patch.object(b.subprocess, "run",
+                               return_value=SimpleNamespace(stdout=out, returncode=0)) as run:
+            self.assertEqual(b.read_card_model(2), "Sound Blaster AE-9")
+        self.assertEqual(run.call_args[0][0][-5:],
+                         ["amixer", "-c", "2", "cget", "iface=CARD,name=Card Model"])
+        self.assertEqual(run.call_args[1]["env"]["LC_ALL"], "C")
+        gone = SimpleNamespace(stdout="amixer: Cannot find the given element from control hw:2\n",
+                               returncode=1)
+        with mock.patch.object(b.subprocess, "run", return_value=gone):
+            self.assertIsNone(b.read_card_model(2))                       # before 0.13.0
+        for err in (FileNotFoundError, b.subprocess.TimeoutExpired("amixer", 3)):
+            with mock.patch.object(b.subprocess, "run", side_effect=err):
+                self.assertIsNone(b.read_card_model(2))
+
     def test_an_ae7_the_driver_doesnt_run(self):
         t, b, root = self.t, self.boards, self.tmp
         self.boards.ROOT = root

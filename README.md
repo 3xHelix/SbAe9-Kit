@@ -72,7 +72,8 @@ them in.
 
 Only cards bound to `snd-hda-codec-creative-ae9` count. The first match wins:
 
-1. the driver's "Card Model" control (once the driver has one)
+1. the driver's "Card Model" control (driver 0.13.0+, read with `amixer`:
+   `detect_cards()`)
 2. the ALSA card id: `AE9`, `AE7`
 3. the card's name: "Sound Blaster AE-9", "... AE-7"
 4. the PCI subsystem id: `0x0071` AE-9, `0x0081` AE-7
