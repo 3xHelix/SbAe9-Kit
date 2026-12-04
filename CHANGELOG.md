@@ -2,6 +2,14 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.2 (2026-12-04)
+
+- The AE-7 as driver 0.14.0 has it: its optical out tops out at **96 kHz**
+  (`optical_out_max` 96000, was 192000; the AE-7's optical converter
+  reports 44.1-96 kHz). The AE-9 keeps 192 kHz. Line-In through the
+  Multipurpose Input Select is experimental in 0.14.0. Everything else is
+  as 0.3.14 had it: still provisional, no encoder.
+
 ## 0.4.1 (2026-12-01)
 
 - The driver's "Card Model" control (driver 0.13.0+) in the kit, as both

@@ -285,7 +285,7 @@ class BoardsTest(unittest.TestCase):
         self.assertTrue(c.model.provisional)
         self.assertFalse(c.has("head_unit") or c.has("optical_in") or c.has("direct_51"))
         self.assertEqual(c.features["hp_gain"], "software")
-        self.assertEqual(c.features["optical_out_max"], 192000)  # driver 0.14: optical out
+        self.assertEqual(c.features["optical_out_max"], 96000)  # driver 0.14.0: optical out, to 96 kHz
         self.assertTrue(c.has_pcm("4p") and not c.has("encoder"))  # but no encoder
         self.assertFalse(c.has_pcm("1c"))                     # no optical in
         self.assertEqual(ae9.card_id(), "AE7")
@@ -349,7 +349,7 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(ae5.features["optical_out_max"], 96000)
         # the AE-7 by driver 0.14: no DSD or encoder; Speaker Setup, optical out; its own rates
         self.assertFalse(ae7.has("dsd") or ae7.has("encoder"))
-        self.assertTrue(ae7.has("speaker_setup") and ae7.features["optical_out_max"] == 192000)
+        self.assertTrue(ae7.has("speaker_setup") and ae7.features["optical_out_max"] == 96000)
         self.assertTrue(ae9_.has("speaker_setup") and ae9_.has("dsd"))
         self.assertEqual(ae7.features["dsp_rates"], (44100, 48000, 88200, 96000))
         self.assertEqual(ae7.features["mic_rates"], (44100, 48000, 96000))
