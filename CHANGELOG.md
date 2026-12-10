@@ -2,6 +2,20 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.3 (2026-12-09)
+
+Two native memory leaks in `mixer`, reported by s3boun3t:
+
+- `Mixer.close()` now frees the four ALSA objects the mixer allocates
+  (element id, info, value and event), not only the control handle: about
+  1.7 KB per mixer opened and closed. A second `close()` does nothing.
+  If setup fails partway (an allocation or the first scan), the mixer
+  frees what it had, closes the control device and raises the original
+  error.
+- `Mixer.rescan()` frees the control list's space even when the scan
+  raises partway, and now checks the return codes of `snd_ctl_elem_list`
+  and its space allocation.
+
 ## 0.4.2 (2026-12-04)
 
 - The AE-7 as driver 0.14.0 has it: its optical out tops out at **96 kHz**

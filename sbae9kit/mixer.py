@@ -49,9 +49,11 @@ snd_ctl_elem_list_get_numid = _sig("snd_ctl_elem_list_get_numid", ctypes.c_uint,
 snd_ctl_elem_list_get_name = _sig("snd_ctl_elem_list_get_name", ctypes.c_char_p, _vp, ctypes.c_uint)
 
 snd_ctl_elem_id_malloc = _sig("snd_ctl_elem_id_malloc", ctypes.c_int, _P)
+snd_ctl_elem_id_free = _sig("snd_ctl_elem_id_free", None, _vp)
 snd_ctl_elem_id_set_numid = _sig("snd_ctl_elem_id_set_numid", None, _vp, ctypes.c_uint)
 
 snd_ctl_elem_info_malloc = _sig("snd_ctl_elem_info_malloc", ctypes.c_int, _P)
+snd_ctl_elem_info_free = _sig("snd_ctl_elem_info_free", None, _vp)
 snd_ctl_elem_info_set_id = _sig("snd_ctl_elem_info_set_id", None, _vp, _vp)
 snd_ctl_elem_info = _sig("snd_ctl_elem_info", ctypes.c_int, _vp, _vp)
 snd_ctl_elem_info_get_type = _sig("snd_ctl_elem_info_get_type", ctypes.c_int, _vp)
@@ -65,6 +67,7 @@ snd_ctl_elem_info_is_inactive = _sig("snd_ctl_elem_info_is_inactive", ctypes.c_i
 snd_ctl_elem_info_is_writable = _sig("snd_ctl_elem_info_is_writable", ctypes.c_int, _vp)
 
 snd_ctl_elem_value_malloc = _sig("snd_ctl_elem_value_malloc", ctypes.c_int, _P)
+snd_ctl_elem_value_free = _sig("snd_ctl_elem_value_free", None, _vp)
 snd_ctl_elem_value_set_id = _sig("snd_ctl_elem_value_set_id", None, _vp, _vp)
 snd_ctl_elem_read = _sig("snd_ctl_elem_read", ctypes.c_int, _vp, _vp)
 snd_ctl_elem_write = _sig("snd_ctl_elem_write", ctypes.c_int, _vp, _vp)
@@ -82,6 +85,7 @@ snd_ctl_elem_value_get_iec958 = _sig("snd_ctl_elem_value_get_iec958", None, _vp,
 snd_ctl_elem_value_set_iec958 = _sig("snd_ctl_elem_value_set_iec958", None, _vp, ctypes.c_char_p)
 
 snd_ctl_event_malloc = _sig("snd_ctl_event_malloc", ctypes.c_int, _P)
+snd_ctl_event_free = _sig("snd_ctl_event_free", None, _vp)
 snd_ctl_read = _sig("snd_ctl_read", ctypes.c_int, _vp, _vp)
 snd_ctl_event_get_type = _sig("snd_ctl_event_get_type", ctypes.c_int, _vp)
 snd_ctl_event_elem_get_numid = _sig("snd_ctl_event_elem_get_numid", ctypes.c_uint, _vp)
@@ -155,27 +159,47 @@ class Mixer:
         err = snd_ctl_open(ctypes.byref(self._h), f"hw:{card_index}".encode(), 0)
         if err < 0:
             raise AlsaError(-err, f"cannot open hw:{card_index}")
-        self._id = _alloc(snd_ctl_elem_id_malloc)
-        self._info = _alloc(snd_ctl_elem_info_malloc)
-        self._val = _alloc(snd_ctl_elem_value_malloc)
-        self._ev = _alloc(snd_ctl_event_malloc)
+        self._id = self._info = self._val = self._ev = None
         self.controls = {}   # name -> Control
         self.by_numid = {}   # numid -> Control
-        self.rescan()
+        try:
+            self._id = _alloc(snd_ctl_elem_id_malloc)
+            self._info = _alloc(snd_ctl_elem_info_malloc)
+            self._val = _alloc(snd_ctl_elem_value_malloc)
+            self._ev = _alloc(snd_ctl_event_malloc)
+            self.rescan()
+        except BaseException:
+            self.close()   # frees what was allocated and closes the handle
+            raise
 
     def close(self):
+        """Free the ALSA objects and close the control device. Safe to call
+        more than once."""
+        for attr, free in (("_id", snd_ctl_elem_id_free), ("_info", snd_ctl_elem_info_free),
+                           ("_val", snd_ctl_elem_value_free), ("_ev", snd_ctl_event_free)):
+            p = getattr(self, attr, None)
+            if p:
+                setattr(self, attr, None)
+                free(p)
         if self._h:
-            snd_ctl_close(self._h)
-            self._h = ctypes.c_void_p()
+            h, self._h = self._h, ctypes.c_void_p()
+            snd_ctl_close(h)
 
     # --- enumeration -----------------------------------------------------
     def rescan(self):
         lst = _alloc(snd_ctl_elem_list_malloc)
+        space = False
         try:
-            snd_ctl_elem_list(self._h, lst)
+            err = snd_ctl_elem_list(self._h, lst)
+            if err < 0:
+                raise AlsaError(-err, "list controls")
             n = snd_ctl_elem_list_get_count(lst)
-            snd_ctl_elem_list_alloc_space(lst, n)
-            snd_ctl_elem_list(self._h, lst)
+            if snd_ctl_elem_list_alloc_space(lst, n) < 0:
+                raise MemoryError
+            space = True
+            err = snd_ctl_elem_list(self._h, lst)
+            if err < 0:
+                raise AlsaError(-err, "list controls")
             self.controls.clear()
             self.by_numid.clear()
             for i in range(snd_ctl_elem_list_get_used(lst)):
@@ -185,8 +209,9 @@ class Mixer:
                 self._load_info(c)
                 self.controls[name] = c
                 self.by_numid[numid] = c
-            snd_ctl_elem_list_free_space(lst)
         finally:
+            if space:
+                snd_ctl_elem_list_free_space(lst)
             snd_ctl_elem_list_free(lst)
 
     def _load_info(self, c):
