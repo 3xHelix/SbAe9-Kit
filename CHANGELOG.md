@@ -2,6 +2,17 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.6 (2026-12-15)
+
+Asked for by AudioMon:
+
+- `ae9.is_our_card(props, card)`: a node that names its card (`alsa.id`)
+  belongs to that card only. Card numbers used to be checked as well, so
+  after cards were renumbered (two cards and a driver reload), a stale
+  card number could claim the other card's nodes.
+- `testing.FakeLinker.stop()`, like `Linker.stop()`. The fake runs each
+  command at once, so there's nothing to wait for.
+
 ## 0.4.5 (2026-12-15)
 
 - `mixer`: when libasound can't allocate, the mixer raises

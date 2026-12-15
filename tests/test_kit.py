@@ -384,6 +384,16 @@ class BoardsTest(unittest.TestCase):
         self.assertTrue(ae9.is_our_card(ours | {"api.alsa.path": "hw:1,4"}, ae9c))
         self.assertFalse(ae9.is_our_card(ours | {"api.alsa.path": "hw:1,4"}, ae7c))
         self.assertFalse(ae9.is_our_card(ours, ae9c))          # hw:2: neither card
+        # cards renumbered (a driver reload): the AE-7 is card 1 now, the
+        # AE-9 Card still says 1. The node's alsa.id names the AE-7, and wins.
+        moved = ae7 | {"api.alsa.path": "hw:1,0", "alsa.card": 1}
+        self.assertFalse(ae9.is_our_card(moved, ae9c))
+        self.assertTrue(ae9.is_our_card(moved, ae7c))
+        self.assertFalse(ae9.is_our_card(dropin | {"alsa.id": "AE9"}, ae7c))   # alsa.id beats the name
+
+    def test_the_fake_linker_stops(self):
+        from sbae9kit.testing.pipewire import FakeLinker
+        self.assertIsNone(FakeLinker(None).stop())
 
 
 class VendorTest(unittest.TestCase):

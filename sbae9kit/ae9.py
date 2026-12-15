@@ -77,8 +77,11 @@ def is_our_card(props, card=None):
         return False
     if card is None:
         return bool(drv) or boards.model_for_props(props) is not None
-    if str(props.get("alsa.id", "")).upper() == card.id.upper():
-        return True
+    alsa_id = str(props.get("alsa.id", ""))
+    if alsa_id:
+        # the node names its card: that answers it, whatever the card
+        # numbers say (they go stale when cards are renumbered)
+        return alsa_id.upper() == card.id.upper()
     path = str(props.get("api.alsa.path", "")).upper()
     if path.startswith(f"HW:{card.id.upper()},"):
         return True
