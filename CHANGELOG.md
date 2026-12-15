@@ -2,6 +2,23 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.7 (2026-12-15)
+
+Driver 0.14.1, from SBAE9's brief and the driver source:
+
+- `testing.mixer`: the fake follows the driver's EQ rule from 0.14.0. The
+  EQ (switch, bands, pre-gain, preset) works with SBX off, unless Scout
+  Mode is on; Direct Mode still greys it out. `FakeMixer(eq_alone=False)`
+  gives the old rule (EQ only with SBX on). Scout Mode changes now
+  re-apply the rule.
+- The live fixtures were checked against an AE-9 on 0.14.1: the same 75
+  controls, types, ranges and items as the 0.13.1 snapshot, so they stay.
+- `boards`: the AE-7's notes for 0.14.1: Optical Out Mirror Switch (read
+  the control; absent on 0.14.0), distances to 200 cm, 6-channel What U
+  Hear at 48 kHz (untested), passthrough only (no encoder control). Still
+  provisional: the driver calls the AE-7 experimental. No feature values
+  change.
+
 ## 0.4.6 (2026-12-15)
 
 Asked for by AudioMon:

@@ -49,6 +49,7 @@ class FakeMixerTest(unittest.TestCase):
 
     def test_driver_rules_direct_mode_and_sbx(self):
         m = self.m
+        m.external("Scout Mode Switch", False)
         m.direct_mode(sbx=False)                                       # whatever the snapshot had
         self.assertTrue(m.get("Direct Mode Switch") and m.controls["SBX Switch"].inactive)
         self.assertEqual(m.get("IEC958 Playback Default"), 4)          # the real get()'s int view
@@ -63,19 +64,33 @@ class FakeMixerTest(unittest.TestCase):
         self.assertFalse(m.controls["Speaker Config"].inactive)
         self.assertFalse(m.controls["Headphone Profile"].inactive)
         self.assertTrue(m.controls["FX Crystalizer Switch"].inactive)  # needs SBX on too
-        self.assertTrue(m.controls["EQ Preset"].inactive)
+        self.assertFalse(m.controls["EQ Preset"].inactive)             # the EQ alone (0.14.0 on)
+        self.assertFalse(m.controls["EQ 1kHz Volume"].inactive)
+        m.external("Scout Mode Switch", True)                          # ... but not with Scout Mode
+        self.assertTrue(m.controls["EQ Switch"].inactive)
+        m.external("Scout Mode Switch", False)
         m.read_events()
         m.set("SBX Switch", True)
         self.assertFalse(m.controls["FX Crystalizer Switch"].inactive)
         self.assertFalse(m.controls["Scout Mode Switch"].inactive)
         ev = m.read_events()
         self.assertEqual(ev[0], (sbx.numid, alsa.EVENT_MASK_VALUE))
-        self.assertIn((m.controls["EQ Preset"].numid, alsa.EVENT_MASK_INFO), ev)
+        self.assertIn((m.controls["FX Crystalizer Switch"].numid, alsa.EVENT_MASK_INFO), ev)
+        m.external("Scout Mode Switch", True)                          # SBX on: the EQ stays
+        self.assertFalse(m.controls["EQ Switch"].inactive)
         self.assertFalse(m.controls["Direct Mode Switch"].inactive)
         m.external("Direct Mode Switch", True)                         # back: all greyed again
         self.assertTrue(all(m.controls[n].inactive for n in m.controls
                             if n.startswith(("FX ", "EQ ", "Speaker ")) or n == "SBX Switch"))
         self.assertTrue(m.get("SBX Switch"))                           # keeps its value
+        before = FakeMixer(0, live=True, eq_alone=False)               # driver 0.13: EQ needs SBX
+        self.addCleanup(before.close)
+        before.external("Scout Mode Switch", False)
+        before.direct_mode(sbx=False)
+        before.dsp_mode()
+        self.assertTrue(before.controls["EQ Preset"].inactive)
+        before.set("SBX Switch", True)
+        self.assertFalse(before.controls["EQ Preset"].inactive)
         old = FakeMixer(0)        # 0.6.8: no rule
         self.addCleanup(old.close)
         old.set("SBX Switch", True)
