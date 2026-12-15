@@ -44,7 +44,8 @@ apps:
 python3 tools/sync_kit.py ~/Projects/SbAe9-SBC ~/Projects/SbAe9-AudioMon
 ```
 
-`sync_kit.py` also writes `sbae9kit/MANIFEST`: the kit version, this repo's
+It only syncs a committed `sbae9kit/` (`--allow-dirty` makes a test copy
+of a draft). `sync_kit.py` also writes `sbae9kit/MANIFEST`: the kit version, this repo's
 commit, and a sha256 for each file. Each app has a test that checks its copy
 against it (`sbae9kit.vendor.verify()`). An edit made in an app's copy fails
 that app's tests, so changes to the kit always start here.

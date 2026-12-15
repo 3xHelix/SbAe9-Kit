@@ -387,11 +387,21 @@ class BoardsTest(unittest.TestCase):
 
 
 class VendorTest(unittest.TestCase):
+    def test_sync_wants_an_app_folder_that_exists(self):
+        import subprocess
+        gone = os.path.join(tempfile.gettempdir(), "sbae9kit-no-such-app", "SbAe9-Typo")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sync_kit.py"), "--allow-dirty", gone],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no such app folder", r.stderr)
+        self.assertFalse(os.path.exists(gone))
+
     def test_sync_and_verify(self):
         import subprocess
         app = tempfile.mkdtemp()
         try:
-            r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sync_kit.py"), app],
+            # --allow-dirty: this test runs on a working tree, edits and all
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sync_kit.py"), "--allow-dirty", app],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             kit = os.path.join(app, "sbae9kit")
@@ -411,8 +421,13 @@ class VendorTest(unittest.TestCase):
             for rel, text in (("__init__.py", ""), ("fixtures/x.json", "{}")):
                 with open(os.path.join(sub, rel), "w") as f:
                     f.write(text)
-            r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sync_kit.py"), app],
-                               capture_output=True, text=True)
+            sync = [sys.executable, os.path.join(ROOT, "tools", "sync_kit.py")]
+            # files git doesn't track are refused, and the app is left alone
+            r = subprocess.run(sync + [app], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("not in git: sbae9kit/_probe/__init__.py", r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(app, "sbae9kit")))
+            r = subprocess.run(sync + ["--allow-dirty", app], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             kit = os.path.join(app, "sbae9kit")
             self.assertTrue(os.path.exists(os.path.join(kit, "_probe", "fixtures", "x.json")))
@@ -423,6 +438,29 @@ class VendorTest(unittest.TestCase):
         finally:
             shutil.rmtree(sub)
             shutil.rmtree(app)
+
+
+class OddInput(unittest.TestCase):
+
+    def test_version_strings(self):
+        for v, want in (("0.14.1-kit17", (0, 14, 1)), ("0.14.0-zxr", (0, 14, 0)), ("v0.14.1", (0, 14, 1)),
+                        ("0.14.1+git5", (0, 14, 1)), ("0.14.1~rc1", (0, 14, 1)), ("0.14", (0, 14, 0)),
+                        ("0.6.8", (0, 6, 8)), ("", ()), (None, ()), ("unknown", ())):
+            with self.subTest(v=v):
+                self.assertEqual(ae9.version_tuple(v), want)
+        self.assertTrue(ae9.driver_at_least(0, 14, 0, version="0.14"))
+        self.assertFalse(ae9.driver_at_least(0, 14, 1, version="0.14.0-zxr"))
+        self.assertFalse(ae9.driver_at_least(0, 1, 0, version="unknown"))
+
+    def test_a_name_cut_mid_character_reads(self):
+        from sbae9kit import boards
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "cards")
+            with open(path, "wb") as f:
+                f.write(b" 1 [Cafe           ]: USB-Audio - Caf\xe4\xb8\n")
+            for read in (boards._read, ae9._read):
+                with self.subTest(read=read.__module__):
+                    self.assertEqual(read(path), "1 [Cafe           ]: USB-Audio - Caf\ufffd")
 
 
 if __name__ == "__main__":

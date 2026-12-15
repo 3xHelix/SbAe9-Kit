@@ -123,5 +123,15 @@ class FakeMixerTest(unittest.TestCase):
         self.assertFalse(self.m.has("Optical Out Playback Switch"))
 
 
+class FakeEvents(unittest.TestCase):
+
+    def test_unread_events_never_block(self):
+        f = FakeMixer(0, live=True)
+        for i in range(70000):            # more than a 64 KiB pipe holds
+            f._event(1, alsa.EVENT_MASK_VALUE)
+        self.assertEqual(len(f.read_events()), 70000)
+        self.assertEqual(f.read_events(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

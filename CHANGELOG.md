@@ -2,6 +2,30 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.4 (2026-12-15)
+
+Fixes from a review of the kit. No API changes, and both apps pass unchanged.
+
+- `mixer`: a `Mixer` used after `close()` raises `AlsaError(ENODEV)` (an
+  `OSError`) instead of libasound aborting the whole process. `has()`
+  still answers.
+- `mixer`: `Mixer.set()` refuses IEC958, BYTES and INTEGER64 controls with
+  a `TypeError`. It used to write them as an integer, which corrupted an
+  IEC958 control's channel status. `set_iec958()` is unchanged.
+- `mixer`: calls take turns (a lock around the shared value buffers), so a
+  `Mixer` can be shared between threads.
+- `mixer`: `card_longname()` and `find_card()` free the names alsa-lib
+  hands back (about 64 bytes leaked per call).
+- `boards`, `ae9`: reading `/proc` and sysfs no longer crashes on a byte
+  that isn't UTF-8, such as a USB card's name cut mid-character.
+- `ae9.version_tuple()` reads "v0.14.1", "0.14.1+git5" and "0.14.1~rc1",
+  and "0.14" is (0, 14, 0). "0.14.1-kit17" reads as before.
+- `testing.mixer`: a test that never reads `FakeMixer` events can't hang
+  on a full pipe.
+- `tools/sync_kit.py` syncs only from a committed `sbae9kit/`: no
+  uncommitted edits and no files git doesn't track (`--allow-dirty` for a
+  test copy). It also refuses an app folder that doesn't exist.
+
 ## 0.4.3 (2026-12-09)
 
 Two native memory leaks in `mixer`, reported by s3boun3t:

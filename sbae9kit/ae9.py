@@ -144,7 +144,7 @@ def output_kind(props):
 # --- the driver ------------------------------------------------------------------
 def _read(path):
     try:
-        with open(path) as f:
+        with open(path, errors="replace") as f:   # a USB card's name can be cut mid-character
             return f.read().strip()
     except OSError:
         return None
@@ -164,10 +164,14 @@ def module_srcversion():
 
 
 def version_tuple(version):
-    try:
-        return tuple(int(x) for x in (version or "").split("-")[0].split("."))
-    except ValueError:
+    """(major, minor, patch, ...) from a driver version: "0.14.1-kit17",
+    "v0.14.1", "0.14.1+git5" and "0.14.1~rc1" are all (0, 14, 1); "0.14" is
+    (0, 14, 0). () when there's no number to read."""
+    m = re.match(r"\s*v?(\d+(?:\.\d+)*)", version or "")
+    if not m:
         return ()
+    parts = tuple(int(x) for x in m.group(1).split("."))
+    return parts + (0,) * (3 - len(parts))
 
 
 def driver_at_least(*want, version=None):

@@ -72,6 +72,9 @@ class FakeAsound:
             "snd_ctl_elem_list_get_used": lambda lst: self.controls,
             "snd_ctl_elem_list_get_numid": lambda lst, i: i + 1,
             "snd_ctl_elem_list_get_name": lambda lst, i: f"Control {i}".encode(),
+            # the fake pointers must never reach the real libasound
+            "snd_ctl_elem_id_set_numid": lambda id_, numid: None,
+            "snd_ctl_elem_value_set_id": lambda val, id_: None,
         }
         for kind, name in zip(self.KINDS, ("elem_id", "elem_info", "elem_value", "event", "elem_list")):
             f[f"snd_ctl_{name}_malloc"] = self._new(kind)
@@ -168,6 +171,90 @@ class MixerFreesEverything(unittest.TestCase):
             fn = getattr(alsa, name)
             self.assertIsNone(fn.restype, name)
             self.assertEqual(fn.argtypes, [ctypes.c_void_p], name)
+
+
+class MixerAfterClose(unittest.TestCase):
+    """libasound aborts the process on a closed handle: the kit raises first."""
+
+    def setUp(self):
+        self.lib = FakeAsound()
+        for p in self.lib.patches():
+            p.start()
+            self.addCleanup(p.stop)
+        self.m = alsa.Mixer(0)
+        self.m.close()
+
+    def test_every_call_raises_enodev(self):
+        calls = {"get": ("Control 0",), "get_iec958": ("Control 0",), "set": ("Control 0", 1),
+                 "set_iec958": ("Control 0", b"\0"), "rescan": (), "refresh_info": (1,),
+                 "subscribe": (), "read_events": ()}
+        for name, args in calls.items():
+            with self.subTest(call=name):
+                with self.assertRaises(alsa.AlsaError) as e:
+                    getattr(self.m, name)(*args)
+                self.assertEqual(e.exception.errno, 19)   # ENODEV, an OSError
+        self.assertTrue(self.lib.clean())
+
+    def test_has_still_answers(self):
+        self.assertTrue(self.m.has("Control 0"))
+
+
+class MixerSet(unittest.TestCase):
+
+    def setUp(self):
+        self.lib = FakeAsound()
+        for p in self.lib.patches():
+            p.start()
+            self.addCleanup(p.stop)
+        self.m = alsa.Mixer(0)
+        self.addCleanup(self.m.close)
+
+    def test_set_refuses_iec958_bytes_and_int64(self):
+        writes = []
+        with mock.patch.object(alsa, "snd_ctl_elem_write", lambda h, v: writes.append(1) or 0), \
+                mock.patch.object(alsa, "snd_ctl_elem_read", lambda h, v: 0):
+            for t in (alsa.TYPE_BYTES, alsa.TYPE_IEC958, 6):   # 6: INTEGER64
+                self.m.controls["Control 0"].type = t
+                with self.subTest(type=t), self.assertRaises(TypeError):
+                    self.m.set("Control 0", 1)
+        self.assertEqual(writes, [])
+
+    def test_calls_take_turns(self):
+        seen = []
+        with mock.patch.object(alsa, "snd_ctl_elem_read",
+                               lambda h, v: seen.append(self.m._lock._is_owned()) or 0), \
+                mock.patch.object(alsa, "snd_ctl_elem_value_get_integer", lambda v, ch: 7):
+            self.m.controls["Control 0"].type = alsa.TYPE_INTEGER
+            self.assertEqual(self.m.get("Control 0"), 7)
+        self.assertEqual(seen, [True])
+
+
+class CardNames(unittest.TestCase):
+    """snd_card_get_longname hands back a strdup'd string: the kit frees it."""
+
+    def test_longname_is_copied_and_freed(self):
+        libc = ctypes.CDLL(None)
+        libc.strdup.restype = ctypes.c_void_p
+        libc.strdup.argtypes = [ctypes.c_char_p]
+        given, freed = [], []
+
+        def longname(index, pp):
+            p = libc.strdup("Creative Labs Sound Blaster AE-9 at 0x1 irq 4".encode())
+            given.append(p)
+            ctypes.cast(pp, ctypes.POINTER(ctypes.c_void_p))[0] = p
+            return 0
+
+        real_free = alsa._libc.free
+        with mock.patch.object(alsa, "snd_card_get_longname", longname), \
+                mock.patch.object(alsa, "_libc", mock.Mock(free=lambda p: (freed.append(p.value), real_free(p)))):
+            self.assertEqual(alsa.card_longname(3), "Creative Labs Sound Blaster AE-9 at 0x1 irq 4")
+        self.assertEqual(freed, given)
+
+    def test_no_name_frees_nothing(self):
+        with mock.patch.object(alsa, "snd_card_get_longname", lambda i, pp: -19), \
+                mock.patch.object(alsa, "_libc") as libc:
+            self.assertEqual(alsa.card_longname(9), "")
+        libc.free.assert_not_called()
 
 
 if __name__ == "__main__":

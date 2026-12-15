@@ -8,6 +8,11 @@ Replaces <app>/sbae9kit/ with this repo's sbae9kit/ and writes
 <app>/sbae9kit/MANIFEST (kit version, this repo's commit, a sha256 per
 file). The app's tests check the copy against it (sbae9kit.vendor.verify),
 so the kit is only ever changed here.
+
+Syncs only from a committed sbae9kit/: no uncommitted edits and no files
+git doesn't track (they'd be copied under a clean-looking commit). For a
+draft, test copy, --allow-dirty syncs anyway; its MANIFEST says "-dirty".
+The app folder must already exist.
 """
 
 import os
@@ -28,6 +33,21 @@ def commit():
                               capture_output=True, text=True, timeout=5).stdout.strip() or "unknown"
     except (OSError, subprocess.TimeoutExpired):
         return "unknown"
+
+
+def unclean():
+    """What's in sbae9kit/ that isn't committed: [] if it's clean."""
+    try:
+        status = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", "sbae9kit"],
+                                capture_output=True, text=True, timeout=5, check=True).stdout
+        tracked = set(subprocess.run(["git", "-C", ROOT, "ls-files", "--", "sbae9kit"],
+                                     capture_output=True, text=True, timeout=5, check=True).stdout.split("\n"))
+    except (OSError, subprocess.SubprocessError) as e:
+        return [f"can't ask git: {e}"]
+    out = [line for line in status.splitlines() if line.strip()]
+    # files the sync would copy that git doesn't track, ignored ones included
+    out += [f"not in git: sbae9kit/{n}" for n in vendor.files(SRC) if f"sbae9kit/{n}" not in tracked]
+    return out
 
 
 def sync(app):
@@ -52,6 +72,16 @@ def sync(app):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    allow_dirty = "--allow-dirty" in args
+    apps = [a for a in args if a != "--allow-dirty"]
+    if not apps:
         sys.exit(__doc__)
-    sys.exit(0 if all(sync(os.path.abspath(a)) for a in sys.argv[1:]) else 1)
+    missing = [a for a in apps if not os.path.isdir(a)]
+    if missing:
+        sys.exit(f"no such app folder: {', '.join(missing)}")
+    problems = unclean()
+    if problems and not allow_dirty:
+        sys.exit("sbae9kit/ isn't committed (commit it, or --allow-dirty for a test copy):\n  "
+                 + "\n  ".join(problems))
+    sys.exit(0 if all(sync(os.path.abspath(a)) for a in apps) else 1)

@@ -13,9 +13,15 @@ sbae9kit.ae9.
 
 import ctypes
 import ctypes.util
+import errno
+import functools
+import threading
 from dataclasses import dataclass, field
 
 _lib = ctypes.CDLL(ctypes.util.find_library("asound") or "libasound.so.2")
+_libc = ctypes.CDLL(None)
+_libc.free.restype = None
+_libc.free.argtypes = [ctypes.c_void_p]
 
 _vp = ctypes.c_void_p
 _P = ctypes.POINTER(ctypes.c_void_p)
@@ -31,7 +37,7 @@ def _sig(name, restype, *args):
 snd_card_get_index = _sig("snd_card_get_index", ctypes.c_int, ctypes.c_char_p)
 snd_card_next = _sig("snd_card_next", ctypes.c_int, ctypes.POINTER(ctypes.c_int))
 snd_card_get_name = _sig("snd_card_get_name", ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_char_p))
-snd_card_get_longname = _sig("snd_card_get_longname", ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_char_p))
+snd_card_get_longname = _sig("snd_card_get_longname", ctypes.c_int, ctypes.c_int, _P)
 snd_ctl_open = _sig("snd_ctl_open", ctypes.c_int, _P, ctypes.c_char_p, ctypes.c_int)
 snd_ctl_close = _sig("snd_ctl_close", ctypes.c_int, _vp)
 snd_ctl_nonblock = _sig("snd_ctl_nonblock", ctypes.c_int, _vp, ctypes.c_int)
@@ -135,26 +141,50 @@ def find_card(*hints):
             return idx
     card = ctypes.c_int(-1)
     while snd_card_next(ctypes.byref(card)) == 0 and card.value >= 0:
-        name = ctypes.c_char_p()
-        if snd_card_get_longname(card.value, ctypes.byref(name)) == 0 and name.value:
-            text = name.value.decode(errors="replace")
-            if any(h.lower() in text.lower() for h in hints):
-                return card.value
+        text = card_longname(card.value)
+        if text and any(h.lower() in text.lower() for h in hints):
+            return card.value
     return -1
 
 
 def card_longname(index):
-    name = ctypes.c_char_p()
-    if snd_card_get_longname(index, ctypes.byref(name)) == 0 and name.value:
-        return name.value.decode(errors="replace")
-    return ""
+    """The card's long name, "" if there's none. alsa-lib hands back a
+    strdup'd copy, which is freed here."""
+    p = ctypes.c_void_p()
+    if snd_card_get_longname(index, ctypes.byref(p)) < 0 or not p.value:
+        return ""
+    try:
+        return ctypes.string_at(p.value).decode(errors="replace")
+    finally:
+        _libc.free(p)
+
+
+def _open(method):
+    """A Mixer method that talks to the card: one call at a time (the value
+    buffers are shared, and ctypes lets other threads run during each C
+    call), and an AlsaError(ENODEV) once the mixer is closed, where
+    libasound would abort the whole process."""
+    @functools.wraps(method)
+    def call(self, *args, **kw):
+        with self._lock:
+            if not self._h:
+                raise AlsaError(errno.ENODEV, f"hw:{self.card_index}: mixer closed")
+            return method(self, *args, **kw)
+    return call
+
+
+# The value types set() writes; IEC958 has set_iec958(), and BYTES and
+# INTEGER64 have no writer (set_integer would put them in the wrong place).
+_SETTABLE = (TYPE_BOOLEAN, TYPE_INTEGER, TYPE_ENUMERATED)
 
 
 class Mixer:
-    """An open control device for one card."""
+    """An open control device for one card. Safe to share between threads
+    (calls take turns). After close(), calls raise AlsaError(ENODEV)."""
 
     def __init__(self, card_index):
         self.card_index = card_index
+        self._lock = threading.RLock()
         self._h = ctypes.c_void_p()
         err = snd_ctl_open(ctypes.byref(self._h), f"hw:{card_index}".encode(), 0)
         if err < 0:
@@ -175,6 +205,10 @@ class Mixer:
     def close(self):
         """Free the ALSA objects and close the control device. Safe to call
         more than once."""
+        with self._lock:
+            self._close()
+
+    def _close(self):
         for attr, free in (("_id", snd_ctl_elem_id_free), ("_info", snd_ctl_elem_info_free),
                            ("_val", snd_ctl_elem_value_free), ("_ev", snd_ctl_event_free)):
             p = getattr(self, attr, None)
@@ -186,6 +220,7 @@ class Mixer:
             snd_ctl_close(h)
 
     # --- enumeration -----------------------------------------------------
+    @_open
     def rescan(self):
         lst = _alloc(snd_ctl_elem_list_malloc)
         space = False
@@ -237,6 +272,7 @@ class Mixer:
             c.items = items
             c.min, c.max = 0, max(0, len(items) - 1)
 
+    @_open
     def refresh_info(self, numid):
         c = self.by_numid.get(numid)
         if c:
@@ -253,6 +289,7 @@ class Mixer:
         snd_ctl_elem_value_set_id(self._val, self._id)
         return c
 
+    @_open
     def get(self, name):
         """Value of channel 0: bool, int or enum index."""
         c = self._prep(name)
@@ -265,6 +302,7 @@ class Mixer:
             return int(snd_ctl_elem_value_get_enumerated(self._val, 0))
         return int(snd_ctl_elem_value_get_integer(self._val, 0))
 
+    @_open
     def get_iec958(self, name):
         """The 24 channel-status bytes (AES0..AES23) of an IEC958 control."""
         self._prep(name)
@@ -275,6 +313,7 @@ class Mixer:
         snd_ctl_elem_value_get_iec958(self._val, buf)
         return buf.raw[:24]
 
+    @_open
     def set_iec958(self, name, status):
         """Write an IEC958 control's channel-status bytes (the rest is kept)."""
         self._prep(name)
@@ -288,9 +327,13 @@ class Mixer:
         if err < 0:
             raise AlsaError(-err, f"write {name}")
 
+    @_open
     def set(self, name, value):
         """Set every channel of a control. Enums accept index or item name."""
         c = self._prep(name)
+        if c.type not in _SETTABLE:
+            raise TypeError(f"{name}: set() writes booleans, integers and enums"
+                            + (", use set_iec958()" if c.type == TYPE_IEC958 else ""))
         snd_ctl_elem_read(self._h, self._val)
         if c.type == TYPE_ENUMERATED and isinstance(value, str):
             value = c.items.index(value)
@@ -307,6 +350,7 @@ class Mixer:
             raise AlsaError(-err, f"write {name}")
 
     # --- events --------------------------------------------------------------
+    @_open
     def subscribe(self):
         """Enable change events; returns the fd to watch for reads."""
         snd_ctl_nonblock(self._h, 1)
@@ -316,6 +360,7 @@ class Mixer:
         snd_ctl_poll_descriptors(self._h, pfds, n)
         return pfds[0].fd
 
+    @_open
     def read_events(self):
         """Drain pending events: list of (numid, mask)."""
         out = []
