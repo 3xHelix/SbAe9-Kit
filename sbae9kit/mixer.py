@@ -113,10 +113,18 @@ class AlsaError(OSError):
     pass
 
 
+class AlsaNoMemory(AlsaError, MemoryError):
+    """libasound couldn't allocate: an AlsaError (so `except OSError`
+    handles it like any card error) that is also a MemoryError."""
+
+    def __init__(self, what):
+        super().__init__(errno.ENOMEM, f"out of memory: {what}")
+
+
 def _alloc(fn):
     p = ctypes.c_void_p()
     if fn(ctypes.byref(p)) < 0:
-        raise MemoryError
+        raise AlsaNoMemory(fn.__name__)
     return p
 
 
@@ -230,7 +238,7 @@ class Mixer:
                 raise AlsaError(-err, "list controls")
             n = snd_ctl_elem_list_get_count(lst)
             if snd_ctl_elem_list_alloc_space(lst, n) < 0:
-                raise MemoryError
+                raise AlsaNoMemory("snd_ctl_elem_list_alloc_space")
             space = True
             err = snd_ctl_elem_list(self._h, lst)
             if err < 0:

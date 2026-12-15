@@ -165,6 +165,15 @@ class MixerFreesEverything(unittest.TestCase):
         m.close()
         self.assertTrue(lib.clean())
 
+    def test_out_of_memory_is_an_oserror_and_a_memoryerror(self):
+        lib = self.fake(fail_malloc="info")
+        with self.assertRaises(OSError) as e:
+            alsa.Mixer(0)
+        self.assertIsInstance(e.exception, alsa.AlsaError)
+        self.assertIsInstance(e.exception, MemoryError)
+        self.assertEqual(e.exception.errno, 12)   # ENOMEM
+        self.assertTrue(lib.clean())
+
     def test_the_kit_declares_the_free_functions(self):
         for name in ("snd_ctl_elem_id_free", "snd_ctl_elem_info_free",
                      "snd_ctl_elem_value_free", "snd_ctl_event_free"):

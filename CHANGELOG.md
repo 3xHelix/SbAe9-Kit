@@ -2,6 +2,13 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.5 (2026-12-15)
+
+- `mixer`: when libasound can't allocate, the mixer raises
+  `AlsaNoMemory`. It is an `AlsaError` (an `OSError`), so the apps'
+  `except OSError` handles it like any other card error, and also a
+  `MemoryError`, as before. Asked for by SBC.
+
 ## 0.4.4 (2026-12-15)
 
 Fixes from a review of the kit. No API changes, and both apps pass unchanged.
