@@ -2,6 +2,25 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.1 (2026-12-16)
+
+PipeWire nodes of ca0132 cards. Asked for by SBC.
+
+- `ae9.is_our_card(props, card)` with a card on ca0132 (`card.driver ==
+  "ca0132"`) matches that card's own nodes: on `snd_hda_intel`, of that
+  card (`alsa.id`, `hw:<id>`, or its number), and one of the codec's PCMs
+  (0, 1, 2, 4: `ae9.CA0132_PCMS`), never an HDMI codec's, whether on another
+  card or on the same one. With `card=None`, or one of our cards, nothing
+  changes: other drivers' nodes never count.
+- `testing.ca0132.pw_objects(model, index, card_id, pci, digital)`: a
+  ca0132 card's pw-dump objects (device, analog sink and source, and an
+  S/PDIF sink if asked), shaped like a real `snd_hda_intel` card's;
+  `hdmi_objects()` for an HDMI sink. `FakePipeWire.add_card_objects()`
+  puts them in the graph, with ports; `card_present()` leaves them be.
+- `boards`: the AE-7's `direct_channels` notes that driver 0.14.1 refuses a
+  6-channel open while Direct Mode is on, and that a 6-channel stream it is
+  switched on under stays in the DSP until it stops (from AudioMon, via SBAE9).
+
 ## 0.7.0 (2026-12-16)
 
 Cards on the kernel's ca0132 driver, opt-in (multi-card phase 0, for SBC).

@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from sbae9kit import boards, testing as kt  # noqa: E402
+from sbae9kit import ae9, boards, testing as kt  # noqa: E402
 from sbae9kit import mixer as alsa  # noqa: E402
 from sbae9kit.testing import ca0132  # noqa: E402
 
@@ -208,6 +208,71 @@ class Controls(unittest.TestCase):
         f.lose_card()
         with self.assertRaises(alsa.CardLost):
             f.set("Input Source", 2)
+
+
+class PipeWireNodes(unittest.TestCase):
+    """ae9.is_our_card() with a ca0132 card (kit 0.7.1)."""
+
+    def setUp(self):
+        self.sbz = boards.Card(2, "Creative", boards.CA0132_MODELS["sbz"])
+        self.objs = ca0132.pw_objects("sbz", index=2, digital=True)
+
+    def props(self, objs):
+        return [o["info"]["props"] for o in objs]
+
+    def test_its_own_nodes(self):
+        for p in self.props(self.objs):
+            with self.subTest(p.get("node.name", p.get("device.name"))):
+                self.assertTrue(ae9.is_our_card(p, self.sbz))
+
+    def test_one_card_is_unchanged(self):
+        # card=None: our driver's nodes only, as before
+        for p in self.props(self.objs):
+            self.assertFalse(ae9.is_our_card(p))
+
+    def test_not_hdmi(self):
+        for objs in (kt.ca0132.hdmi_objects(), kt.ca0132.hdmi_objects(index=2, card_id="Creative")):
+            for p in self.props(objs):
+                self.assertFalse(ae9.is_our_card(p, self.sbz))
+        same_card = dict(self.props(self.objs)[1], **{"alsa.device": 3})
+        self.assertFalse(ae9.is_our_card(same_card, self.sbz))
+
+    def test_not_another_card(self):
+        other = boards.Card(3, "Creative_1", boards.CA0132_MODELS["ae5"])
+        for p in self.props(self.objs):
+            self.assertFalse(ae9.is_our_card(p, other))
+        p = self.props(ca0132.pw_objects("ae5", index=3, card_id="Creative_1"))[1]
+        self.assertTrue(ae9.is_our_card(p, other))
+        self.assertFalse(ae9.is_our_card(p, self.sbz))
+
+    def test_not_our_driver(self):
+        ae9_node = {"alsa.driver_name": "snd_hda_codec_creative_ae9", "alsa.id": "AE9",
+                    "alsa.device": 0, "api.alsa.path": "hw:3,0"}
+        self.assertFalse(ae9.is_our_card(ae9_node, self.sbz))
+        card = boards.Card(3, "AE9", boards.MODELS["ae9"])
+        self.assertTrue(ae9.is_our_card(ae9_node, card))
+        self.assertFalse(ae9.is_our_card(self.props(self.objs)[1], card))
+
+    def test_by_number_without_an_id(self):
+        p = {k: v for k, v in self.props(self.objs)[1].items() if k != "alsa.id"}
+        self.assertTrue(ae9.is_our_card(p, self.sbz))
+        self.assertFalse(ae9.is_our_card(p, boards.Card(5, "Creative", boards.CA0132_MODELS["sbz"])))
+        self.assertTrue(ae9.is_our_card({"api.alsa.path": "hw:Creative,2"}, self.sbz))
+        self.assertFalse(ae9.is_our_card({"api.alsa.path": "hw:Creative_1,0"}, self.sbz))
+
+    def test_virtual_nodes_never(self):
+        p = dict(self.props(self.objs)[1], **{"node.virtual": True})
+        self.assertFalse(ae9.is_our_card(p, self.sbz))
+
+    def test_in_fake_pipewire(self):
+        pw = kt.FakePipeWire()
+        ids = pw.add_card_objects(self.objs + ca0132.hdmi_objects())
+        mine = [n for n, i in ids.items() if ae9.is_our_card(pw.props(i), self.sbz)]
+        self.assertEqual(len(mine), 3)
+        self.assertFalse(any("hdmi" in n for n in mine))
+        self.assertEqual(len(pw.ports(ids["alsa_input.pci-0000_07_00.0.analog-stereo"])), 2)
+        pw.card_present(False)                 # the AE-9 goes; the other card stays
+        self.assertIsNotNone(pw.node("alsa_output.pci-0000_07_00.0.analog-stereo"))
 
 
 if __name__ == "__main__":
