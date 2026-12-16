@@ -4,6 +4,7 @@ handle and the element list's space, on every path. libasound is replaced
 by a counting fake: no card, no real ALSA calls."""
 
 import ctypes
+import errno
 import os
 import sys
 import unittest
@@ -17,7 +18,7 @@ from sbae9kit import mixer as alsa  # noqa: E402
 class FakeAsound:
     """Counts what is allocated and freed. Pointers are fake addresses."""
 
-    KINDS = ("id", "info", "value", "event", "list")
+    KINDS = ("id", "info", "value", "event", "list", "card")
 
     def __init__(self, controls=3, fail_malloc=None, fail_list=False, ids=None):
         # ids: [(name, iface, device, subdevice, index)] for each control, in
@@ -32,6 +33,9 @@ class FakeAsound:
         self.controls = controls
         self.fail_malloc = fail_malloc
         self.fail_list = fail_list
+        self.gone = False        # the card is gone: snd_ctl_card_info fails too
+        self.read_err = 0        # what snd_ctl_read and snd_ctl_elem_read/write return
+        self.events = []         # [(numid, mask)] for snd_ctl_read to hand over
         self._next = 0x1000
 
     def _new(self, kind):
@@ -63,6 +67,12 @@ class FakeAsound:
         self.closes += 1
         return 0
 
+    def _read(self, h, ev):
+        if self.events:
+            self._ev = self.events.pop(0)
+            return 1
+        return self.read_err or -errno.EAGAIN
+
     def _addr(self, p):
         return p.value if isinstance(p, ctypes.c_void_p) else p
 
@@ -84,7 +94,19 @@ class FakeAsound:
             "snd_ctl_elem_id_set_numid": lambda id_, numid: None,
             "snd_ctl_elem_value_set_id": lambda val, id_: None,
         }
-        for kind, name in zip(self.KINDS, ("elem_id", "elem_info", "elem_value", "event", "elem_list")):
+        f.update({
+            "snd_ctl_card_info": lambda h, info: -errno.ENODEV if self.gone else 0,
+            "snd_ctl_read": self._read,
+            "snd_ctl_event_get_type": lambda ev: 0,
+            "snd_ctl_event_elem_get_numid": lambda ev: self._ev[0],
+            "snd_ctl_event_elem_get_mask": lambda ev: self._ev[1],
+            "snd_ctl_elem_read": lambda h, val: self.read_err,
+            "snd_ctl_elem_write": lambda h, val: self.read_err,
+            "snd_ctl_elem_value_get_boolean": lambda val, ch: 1,
+            "snd_ctl_elem_value_set_boolean": lambda val, ch, v: None,
+        })
+        for kind, name in zip(self.KINDS, ("elem_id", "elem_info", "elem_value", "event", "elem_list",
+                                           "card_info")):
             f[f"snd_ctl_{name}_malloc"] = self._new(kind)
             f[f"snd_ctl_{name}_free"] = self._free(kind)
         return [mock.patch.object(alsa, k, v) for k, v in f.items()] + [
@@ -92,6 +114,78 @@ class FakeAsound:
 
     def clean(self):
         return not self.live and not self.space and not self.handles
+
+
+class LosingTheCard(unittest.TestCase):
+    """CardLost when the card is gone (its card info fails too); a plain
+    AlsaError(ENODEV) when only its codecs stopped answering."""
+
+    def mixer(self):
+        lib = FakeAsound(ids=[("Master Playback Switch", alsa.IFACE_MIXER, 0, 0, 0)])
+        for p in lib.patches():
+            p.start()
+            self.addCleanup(p.stop)
+        m = alsa.Mixer(0)
+        m.controls["Master Playback Switch"].type = alsa.TYPE_BOOLEAN   # _load_info is patched out
+        self.addCleanup(m.close)
+        return lib, m
+
+    def test_gone_while_reading_events(self):
+        lib, m = self.mixer()
+        lib.events = [(1, alsa.EVENT_MASK_VALUE)]
+        lib.read_err, lib.gone = -errno.ENODEV, True
+        self.assertEqual(m.read_events(), [(1, alsa.EVENT_MASK_VALUE)])   # what came first
+        self.assertFalse(m.lost)
+        with self.assertRaises(alsa.CardLost) as e:
+            m.read_events()
+        self.assertEqual(e.exception.errno, errno.ENODEV)
+        self.assertIsInstance(e.exception, OSError)
+        self.assertTrue(m.lost)
+        self.assertTrue(lib.clean(), lib.live)     # let go of the card at once
+        for call in (m.read_events, m.rescan, lambda: m.get("Master Playback Switch"),
+                     lambda: m.set("Master Playback Switch", True)):
+            with self.assertRaises(alsa.CardLost):
+                call()
+        m.close()   # still fine
+
+    def test_gone_on_a_write_or_read(self):
+        for call in (lambda m: m.set("Master Playback Switch", True), lambda m: m.get("Master Playback Switch")):
+            lib, m = self.mixer()
+            lib.read_err, lib.gone = -errno.ENODEV, True
+            with self.assertRaises(alsa.CardLost):
+                call(m)
+            self.assertTrue(m.lost and lib.clean())
+
+    def test_not_answering_is_a_plain_enodev(self):
+        lib, m = self.mixer()
+        lib.read_err = -errno.ENODEV    # the write fails; the card is still there
+        with self.assertRaises(alsa.AlsaError) as e:
+            m.set("Master Playback Switch", True)
+        self.assertNotIsInstance(e.exception, alsa.CardLost)
+        self.assertEqual(e.exception.errno, errno.ENODEV)
+        self.assertFalse(m.lost)
+        lib.read_err = 0
+        self.assertTrue(m.get("Master Playback Switch"))   # still open
+        self.assertEqual(len(lib.handles), 1)               # the card wasn't let go
+
+    def test_other_read_errors_end_the_read_as_before(self):
+        lib, m = self.mixer()
+        lib.read_err = -errno.EIO
+        self.assertEqual(m.read_events(), [])
+        self.assertFalse(m.lost)
+
+    def test_one_control_removed_is_an_event(self):
+        lib, m = self.mixer()
+        lib.events = [(1, alsa.EVENT_MASK_REMOVE)]
+        self.assertEqual(m.read_events(), [(1, alsa.EVENT_MASK_REMOVE)])
+        self.assertFalse(m.lost)
+
+    def test_closed_is_not_lost(self):
+        lib, m = self.mixer()
+        m.close()
+        with self.assertRaises(alsa.AlsaError) as e:
+            m.read_events()
+        self.assertNotIsInstance(e.exception, alsa.CardLost)
 
 
 class SameNames(unittest.TestCase):

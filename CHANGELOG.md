@@ -2,6 +2,30 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.5.0 (2026-12-15)
+
+A lost card, designed with SBC and AudioMon (review findings 10 and 12).
+
+- `mixer.CardLost`: an `AlsaError` (ENODEV) raised when the card is gone:
+  unplugged, unbound or its driver unloaded. On an ENODEV the mixer asks
+  for the card's info, which never touches the hardware: if that fails
+  too, the card is gone. A card whose codecs stopped answering still
+  raises a plain `AlsaError(ENODEV)` on a write, as before.
+- `Mixer.lost` is set before `CardLost` is raised. The mixer then closes
+  at once (its fd too: stop watching it), so it never holds up the
+  card's removal. Every later call raises `CardLost`, writes included.
+  A lost mixer never reopens the card: make a new one.
+- `read_events()` hands over what was pending, then raises `CardLost`.
+  Other read errors end the read quietly, as before. A REMOVE event for
+  one control is passed on like any other event.
+- `ae9.card_present(card_id)`: is `/proc/asound/<id>` there? It opens
+  nothing on the card. Poll it after a `CardLost`.
+- `testing.FakeMixer`: `lose_card()`, `reload_card()` (lost, and
+  `.card_back` is True) and `stop_answering()` (writes fail with a plain
+  ENODEV, and "Card Answering" goes off). It has `.lost` and `.card_index`.
+- `testing.DRIVER_VERSION` is "0.14.1", and so is the card fixture's
+  version and build id (asked for by SBC). The live fixtures match 0.14.1.
+
 ## 0.4.9 (2026-12-15)
 
 Controls that share a name (review finding 8). The AE-9 has two "Playback

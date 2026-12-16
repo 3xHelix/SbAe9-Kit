@@ -102,6 +102,11 @@ snd_ctl_event_elem_get_numid = _sig("snd_ctl_event_elem_get_numid", ctypes.c_uin
 snd_ctl_event_elem_get_mask = _sig("snd_ctl_event_elem_get_mask", ctypes.c_uint, _vp)
 
 
+snd_ctl_card_info_malloc = _sig("snd_ctl_card_info_malloc", ctypes.c_int, _P)
+snd_ctl_card_info_free = _sig("snd_ctl_card_info_free", None, _vp)
+snd_ctl_card_info = _sig("snd_ctl_card_info", ctypes.c_int, _vp, _vp)
+
+
 class _PollFd(ctypes.Structure):
     _fields_ = [("fd", ctypes.c_int), ("events", ctypes.c_short), ("revents", ctypes.c_short)]
 
@@ -123,6 +128,23 @@ class AlsaNoMemory(AlsaError, MemoryError):
 
     def __init__(self, what):
         super().__init__(errno.ENOMEM, f"out of memory: {what}")
+
+
+class CardLost(AlsaError):
+    """The card is gone: unplugged, unbound or its driver unloaded. Not a
+    card whose codecs stopped answering: that write fails with a plain
+    AlsaError(ENODEV) while the card is still there. A lost mixer has let
+    go of the card (its fd is closed: stop watching it) and every later
+    call raises CardLost. It never reopens the card: make a new Mixer once
+    the card is back (sbae9kit.ae9.card_present)."""
+
+    def __init__(self, card_index):
+        super().__init__(errno.ENODEV, f"hw:{card_index}: the card is gone")
+
+
+# what the kernel answers on a card that's gone (snd_card_disconnect: every
+# call on the control device fails, poll() reports an error)
+_GONE = (errno.ENODEV, errno.EBADFD, errno.ENXIO, errno.EIO)
 
 
 def _alloc(fn):
@@ -208,6 +230,8 @@ def _open(method):
     def call(self, *args, **kw):
         with self._lock:
             if not self._h:
+                if self.lost:
+                    raise CardLost(self.card_index)
                 raise AlsaError(errno.ENODEV, f"hw:{self.card_index}: mixer closed")
             return method(self, *args, **kw)
     return call
@@ -220,10 +244,18 @@ _SETTABLE = (TYPE_BOOLEAN, TYPE_INTEGER, TYPE_ENUMERATED)
 
 class Mixer:
     """An open control device for one card. Safe to share between threads
-    (calls take turns). After close(), calls raise AlsaError(ENODEV)."""
+    (calls take turns). After close(), calls raise AlsaError(ENODEV).
+
+    When the card goes away, the call that finds out sets .lost, closes
+    the mixer (so it never holds up the card's removal) and raises
+    CardLost; so does every call after it. A write the card refuses
+    because its codecs stopped answering raises a plain AlsaError(ENODEV)
+    and leaves .lost False. A REMOVE event for one control is passed on
+    by read_events() like any other event."""
 
     def __init__(self, card_index):
         self.card_index = card_index
+        self.lost = False
         self._lock = threading.RLock()
         self._h = ctypes.c_void_p()
         err = snd_ctl_open(ctypes.byref(self._h), f"hw:{card_index}".encode(), 0)
@@ -259,6 +291,30 @@ class Mixer:
             h, self._h = self._h, ctypes.c_void_p()
             snd_ctl_close(h)
 
+    # --- a card that's gone ---------------------------------------------------
+    def _card_gone(self):
+        """Is the card itself gone? Asks for its card info, which every live
+        card answers without touching the hardware (a card whose codecs
+        stopped answering still does)."""
+        try:
+            info = _alloc(snd_ctl_card_info_malloc)
+        except AlsaNoMemory:
+            return False
+        try:
+            err = snd_ctl_card_info(self._h, info)
+        finally:
+            snd_ctl_card_info_free(info)
+        return err < 0 and -err in _GONE
+
+    def _fail(self, err, what):
+        """Raise for a libasound error code: CardLost (and close) if the
+        card is gone, else AlsaError."""
+        if -err in _GONE and self._card_gone():
+            self.lost = True
+            self._close()
+            raise CardLost(self.card_index)
+        raise AlsaError(-err, what)
+
     # --- enumeration -----------------------------------------------------
     @_open
     def rescan(self):
@@ -267,14 +323,14 @@ class Mixer:
         try:
             err = snd_ctl_elem_list(self._h, lst)
             if err < 0:
-                raise AlsaError(-err, "list controls")
+                self._fail(err, "list controls")
             n = snd_ctl_elem_list_get_count(lst)
             if snd_ctl_elem_list_alloc_space(lst, n) < 0:
                 raise AlsaNoMemory("snd_ctl_elem_list_alloc_space")
             space = True
             err = snd_ctl_elem_list(self._h, lst)
             if err < 0:
-                raise AlsaError(-err, "list controls")
+                self._fail(err, "list controls")
             found = []
             for i in range(snd_ctl_elem_list_get_used(lst)):
                 c = Control(snd_ctl_elem_list_get_numid(lst, i),
@@ -351,7 +407,7 @@ class Mixer:
         c = self._prep(key)
         err = snd_ctl_elem_read(self._h, self._val)
         if err < 0:
-            raise AlsaError(-err, f"read {c.name}")
+            self._fail(err, f"read {c.name}")
         if c.type == TYPE_BOOLEAN:
             return bool(snd_ctl_elem_value_get_boolean(self._val, 0))
         if c.type == TYPE_ENUMERATED:
@@ -364,7 +420,7 @@ class Mixer:
         c = self._prep(key)
         err = snd_ctl_elem_read(self._h, self._val)
         if err < 0:
-            raise AlsaError(-err, f"read {c.name}")
+            self._fail(err, f"read {c.name}")
         buf = ctypes.create_string_buffer(IEC958_SIZE)
         snd_ctl_elem_value_get_iec958(self._val, buf)
         return buf.raw[:24]
@@ -381,7 +437,7 @@ class Mixer:
         snd_ctl_elem_value_set_iec958(self._val, buf)
         err = snd_ctl_elem_write(self._h, self._val)
         if err < 0:
-            raise AlsaError(-err, f"write {c.name}")
+            self._fail(err, f"write {c.name}")
 
     @_open
     def set(self, key, value):
@@ -403,7 +459,7 @@ class Mixer:
                 snd_ctl_elem_value_set_integer(self._val, ch, v)
         err = snd_ctl_elem_write(self._h, self._val)
         if err < 0:
-            raise AlsaError(-err, f"write {c.name}")
+            self._fail(err, f"write {c.name}")
 
     # --- events --------------------------------------------------------------
     @_open
@@ -418,11 +474,18 @@ class Mixer:
 
     @_open
     def read_events(self):
-        """Drain pending events: list of (numid, mask)."""
+        """Drain pending events: list of (numid, mask). Raises CardLost when
+        the card is gone (its fd turns readable for that, with no events)."""
         out = []
         while True:
             r = snd_ctl_read(self._h, self._ev)
-            if r <= 0:
+            if r == 0 or r == -errno.EAGAIN:
+                break
+            if r < 0:
+                # the card gone: CardLost (after handing over what came
+                # first, if anything). Any other error ends the read, as before.
+                if not out and -r in _GONE and self._card_gone():
+                    self._fail(r, "read events")
                 break
             if snd_ctl_event_get_type(self._ev) == 0:  # SND_CTL_EVENT_ELEM
                 out.append((snd_ctl_event_elem_get_numid(self._ev),

@@ -190,6 +190,15 @@ class BoardsTest(unittest.TestCase):
     def tree(self, *cards):
         return self.t.fake_sound_tree(self.tmp, cards)
 
+    def test_card_present(self):
+        t = self.t
+        self.tree(t.HDMI_CARD, t.AE9_CARD)
+        self.assertTrue(ae9.card_present())
+        self.assertTrue(ae9.card_present("AE9"))
+        self.assertFalse(ae9.card_present("AE7"))
+        self.tree(t.HDMI_CARD)                    # the driver unloaded: the card is gone
+        self.assertFalse(ae9.card_present("AE9"))
+
     def test_card_model(self):
         t, b = self.t, self.boards
         renamed = ("Studio", "HD-Audio", "HD-Audio at 0xfc004000 irq 45", None,

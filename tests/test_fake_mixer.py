@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """sbae9kit.testing.mixer: the fake AE-9 ALSA mixer."""
 
+import errno
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sbae9kit import mixer as alsa  # noqa: E402
-from sbae9kit.testing.mixer import LIVE_CONTROLS, FakeMixer, load_controls  # noqa: E402
+from sbae9kit.testing.mixer import ANSWERING, LIVE_CONTROLS, FakeMixer, load_controls  # noqa: E402
 
 
 class FakeMixerTest(unittest.TestCase):
@@ -146,6 +147,64 @@ class FakeEvents(unittest.TestCase):
             f._event(1, alsa.EVENT_MASK_VALUE)
         self.assertEqual(len(f.read_events()), 70000)
         self.assertEqual(f.read_events(), [])
+
+
+class LosingTheCard(unittest.TestCase):
+    MASTER = "Master Playback Switch"
+
+    def test_lose_card(self):
+        m = FakeMixer(live=True)
+        fd = m.subscribe()
+        m.set(self.MASTER, False)
+        m.lose_card()
+        self.assertTrue(m.lost)
+        self.assertFalse(m.card_back)
+        self.assertEqual(m.read_events(), [(m.controls[self.MASTER].numid, alsa.EVENT_MASK_VALUE)])
+        with self.assertRaises(alsa.CardLost) as e:
+            m.read_events()
+        self.assertEqual(e.exception.errno, errno.ENODEV)
+        with self.assertRaises(OSError):
+            os.fstat(fd)   # let go, as the real mixer does
+        for call in (lambda: m.get(self.MASTER), lambda: m.set(self.MASTER, True), m.rescan,
+                     m.read_events, lambda: m.get_iec958("IEC958 Playback Default"),
+                     lambda: m.refresh_info(1), m.subscribe):
+            with self.assertRaises(alsa.CardLost):
+                call()
+        self.assertTrue(m.has(self.MASTER))
+        self.assertEqual(m.writes, [(self.MASTER, False)])
+        m.close()
+
+    def test_reload_card(self):
+        m = FakeMixer(live=True)
+        m.reload_card()
+        self.assertTrue(m.lost and m.card_back)
+        with self.assertRaises(alsa.CardLost):
+            m.get(self.MASTER)
+        self.assertFalse(FakeMixer(live=True).lost)   # the reloaded card
+
+    def test_stop_answering(self):
+        m = FakeMixer(live=True)
+        m.read_events()
+        m.stop_answering()
+        self.assertFalse(m.get(ANSWERING))
+        self.assertEqual(m.read_events(), [(m.controls[ANSWERING].numid, alsa.EVENT_MASK_VALUE)])
+        for call in (lambda: m.set(self.MASTER, True), lambda: m.set_iec958("IEC958 Playback Default", b"\x04")):
+            with self.assertRaises(alsa.AlsaError) as e:
+                call()
+            self.assertNotIsInstance(e.exception, alsa.CardLost)
+            self.assertEqual(e.exception.errno, errno.ENODEV)
+        self.assertFalse(m.lost)
+        m.get(self.MASTER)   # reads still work
+        self.assertEqual(m.writes, [])
+        m.stop_answering(False)
+        self.assertTrue(m.get(ANSWERING))
+        m.set(self.MASTER, True)
+        # a card without the control
+        old = FakeMixer()
+        old.stop_answering()
+        self.assertFalse(old.has(ANSWERING))
+        with self.assertRaises(alsa.AlsaError):
+            old.set(self.MASTER, True)
 
 
 class SameNames(unittest.TestCase):
