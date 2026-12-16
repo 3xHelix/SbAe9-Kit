@@ -203,6 +203,28 @@ class Controls(unittest.TestCase):
         f.set("Output Select", 5)
         self.assertEqual(f.get("Output Select"), 0)
 
+    def test_channel_0_as_the_real_get(self):
+        f = ca0132.FakeCa0132Mixer("sbz")
+        self.assertEqual(f.get("Capture Volume"), 90)
+        self.assertIs(f.get("Capture Switch"), True)
+        self.assertEqual(f.get_all("Capture Volume"), [90, 90])
+        self.assertEqual(f.get_all("LFE Playback Volume"), [90])
+        f.set("Front Playback Volume", 40)                 # every channel, as the real set()
+        self.assertEqual(f.get_all("Front Playback Volume"), [40, 40])
+        f.set("Front Playback Switch", False)
+        self.assertEqual(f.get_all("Front Playback Switch"), [False, False])
+
+    def test_set_clamps_and_refuses_as_the_real_one(self):
+        f = ca0132.FakeCa0132Mixer("ae5")
+        f.set("EQ Band0 Playback Volume", 99)
+        self.assertEqual(f.get("EQ Band0 Playback Volume"), 48)
+        self.assertEqual(f.writes[-1], ("EQ Band0 Playback Volume", 99))
+        f.set("Bass Redirection Crossover", 0)
+        self.assertEqual(f.get("Bass Redirection Crossover"), 1)
+        for name in ("AE-5 LED Strip", "IEC958 Playback Default"):
+            with self.assertRaises(TypeError):
+                f.set(name, 1)
+
     def test_lost_card_still_raises(self):
         f = ca0132.FakeCa0132Mixer("ae7")
         f.lose_card()

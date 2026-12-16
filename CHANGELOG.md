@@ -2,6 +2,18 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.2 (2026-12-16)
+
+The fake mixer reads and writes channels as the real one does. Reported by SBC.
+
+- `testing.FakeMixer.get()` gives channel 0 of a control with several
+  channels (an int, bool or enum index), as `mixer.Mixer.get()` does; it
+  gave the whole list (a ca0132 card's stereo volumes and switches read
+  `[90, 90]`). `get_all()` is a test helper with every channel.
+- `set()` writes every channel, clamps an integer to the control's range,
+  and refuses IEC958 and bytes controls with `TypeError`, as the real one.
+  `.writes` still logs the value the app asked for.
+
 ## 0.7.1 (2026-12-16)
 
 PipeWire nodes of ca0132 cards. Asked for by SBC.
