@@ -2,6 +2,26 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.9 (2026-12-15)
+
+Controls that share a name (review finding 8). The AE-9 has two "Playback
+Channel Map" controls, on PCM device 0 and device 4, and the kit used to
+keep only the last one.
+
+- `mixer.Mixer` keeps every control. `by_numid` has all of them (76 on the
+  AE-9 on 0.14.1). `controls[name]` is the one ALSA picks for a bare name:
+  the lowest device, subdevice and index, so device 0 (it was device 4).
+  `named(name)` lists all of them. `Control` has `iface`, `device`,
+  `subdevice` and `index`.
+- `get`, `set`, `get_iec958`, `set_iec958` and `has` take a name, a numid
+  or a `Control`. A name works as before.
+- `rescan()` refills the same `controls` and `by_numid` dicts.
+- `testing.FakeMixer` does the same. A spec can give `iface`, `device`,
+  `subdevice`, `index` and `numid`. The live fixture has both Channel Maps
+  (76 controls, 75 names), the second appended, so other numids don't move.
+- `tools/snapshot_card.py` records every control, with what tells
+  same-name ones apart.
+
 ## 0.4.8 (2026-12-15)
 
 Stricter copy check, from the review (the verify side of finding 7):

@@ -19,7 +19,11 @@ class FakeAsound:
 
     KINDS = ("id", "info", "value", "event", "list")
 
-    def __init__(self, controls=3, fail_malloc=None, fail_list=False):
+    def __init__(self, controls=3, fail_malloc=None, fail_list=False, ids=None):
+        # ids: [(name, iface, device, subdevice, index)] for each control, in
+        # numid order; by default "Control 0", "Control 1"... on the mixer
+        self.ids = ids or [(f"Control {i}", alsa.IFACE_MIXER, 0, 0, 0) for i in range(controls)]
+        controls = len(self.ids)
         self.live = {}           # address -> kind
         self.freed = []          # kinds, in order
         self.space = set()       # lists with entry space
@@ -71,7 +75,11 @@ class FakeAsound:
             "snd_ctl_elem_list_free_space": lambda lst: self.space.remove(self._addr(lst)),
             "snd_ctl_elem_list_get_used": lambda lst: self.controls,
             "snd_ctl_elem_list_get_numid": lambda lst, i: i + 1,
-            "snd_ctl_elem_list_get_name": lambda lst, i: f"Control {i}".encode(),
+            "snd_ctl_elem_list_get_name": lambda lst, i: self.ids[i][0].encode(),
+            "snd_ctl_elem_list_get_interface": lambda lst, i: self.ids[i][1],
+            "snd_ctl_elem_list_get_device": lambda lst, i: self.ids[i][2],
+            "snd_ctl_elem_list_get_subdevice": lambda lst, i: self.ids[i][3],
+            "snd_ctl_elem_list_get_index": lambda lst, i: self.ids[i][4],
             # the fake pointers must never reach the real libasound
             "snd_ctl_elem_id_set_numid": lambda id_, numid: None,
             "snd_ctl_elem_value_set_id": lambda val, id_: None,
@@ -84,6 +92,50 @@ class FakeAsound:
 
     def clean(self):
         return not self.live and not self.space and not self.handles
+
+
+class SameNames(unittest.TestCase):
+    """The AE-9 has two "Playback Channel Map" (numid 1 on PCM device 0,
+    numid 6 on device 4): both are kept, and a bare name means device 0."""
+
+    def mixer(self, ids):
+        lib = FakeAsound(ids=ids)
+        for p in lib.patches():
+            p.start()
+            self.addCleanup(p.stop)
+        m = alsa.Mixer(0)
+        self.addCleanup(m.close)
+        return m
+
+    def test_both_are_kept_and_the_name_means_device_0(self):
+        cm, pcm = "Playback Channel Map", alsa.IFACE_PCM
+        for ids in ([(cm, pcm, 0, 0, 0), ("Master Playback Volume", alsa.IFACE_MIXER, 0, 0, 0), (cm, pcm, 4, 0, 0)],
+                    [(cm, pcm, 4, 0, 0), ("Master Playback Volume", alsa.IFACE_MIXER, 0, 0, 0), (cm, pcm, 0, 0, 0)]):
+            with self.subTest(order=[i[2] for i in ids if i[0] == cm]):
+                m = self.mixer(ids)
+                self.assertEqual(len(m.by_numid), 3)
+                self.assertEqual(list(m.controls), [cm, "Master Playback Volume"]
+                                 if ids[0][2] == 0 else ["Master Playback Volume", cm])
+                self.assertEqual(m.controls[cm].device, 0)
+                self.assertEqual([(c.device, c.iface) for c in m.named(cm)],
+                                 [(ids[0][2], pcm), (ids[2][2], pcm)])
+                self.assertEqual(m.named("Nothing"), [])
+                dev4 = next(c for c in m.named(cm) if c.device == 4)
+                for key in (cm, dev4, dev4.numid, "Master Playback Volume"):
+                    self.assertTrue(m.has(key))
+                for key in ("Nothing", 99, ["not", "hashable"]):
+                    self.assertFalse(m.has(key))
+                self.assertIs(alsa.resolve(m.controls, m.by_numid, dev4.numid), dev4)
+                self.assertIs(alsa.resolve(m.controls, m.by_numid, dev4), dev4)
+                self.assertIs(alsa.resolve(m.controls, m.by_numid, cm), m.controls[cm])
+
+    def test_rescan_refills_the_same_dicts(self):
+        m = self.mixer(None)
+        controls, by_numid = m.controls, m.by_numid
+        m.rescan()
+        self.assertIs(m.controls, controls)
+        self.assertIs(m.by_numid, by_numid)
+        self.assertEqual(len(controls), 3)
 
 
 class MixerFreesEverything(unittest.TestCase):

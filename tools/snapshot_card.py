@@ -31,16 +31,21 @@ def controls():
     m = mixer.Mixer(idx)
     out = []
     try:
-        for c in sorted(m.controls.values(), key=lambda c: c.numid):
+        for c in sorted(m.by_numid.values(), key=lambda c: c.numid):   # same-name ones too
             if c.type == mixer.TYPE_IEC958:
-                value = list(m.get_iec958(c.name))
+                value = list(m.get_iec958(c))
             elif c.type in (mixer.TYPE_BOOLEAN, mixer.TYPE_INTEGER, mixer.TYPE_ENUMERATED):
-                value = m.get(c.name)
+                value = m.get(c)
             else:
                 value = None
-            out.append({"name": c.name, "type": c.type, "count": c.count, "min": c.min,
-                        "max": c.max, "items": list(c.items), "writable": c.writable,
-                        "inactive": c.inactive, "value": value})
+            spec = {"name": c.name, "type": c.type, "count": c.count, "min": c.min,
+                    "max": c.max, "items": list(c.items), "writable": c.writable,
+                    "inactive": c.inactive, "value": value}
+            # what tells same-name controls apart, when it isn't the default
+            for key, default in (("iface", mixer.IFACE_MIXER), ("device", 0), ("subdevice", 0), ("index", 0)):
+                if getattr(c, key) != default:
+                    spec[key] = getattr(c, key)
+            out.append(spec)
     finally:
         m.close()
     return out

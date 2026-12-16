@@ -29,7 +29,7 @@ class FakeMixerTest(unittest.TestCase):
         self.assertEqual(m.read_events(), [(c.numid, alsa.EVENT_MASK_VALUE)])
 
     def test_starts_from_the_real_snapshot(self):
-        self.assertEqual(len(self.m.controls), len(load_controls(LIVE_CONTROLS)))
+        self.assertEqual(len(self.m.by_numid), len(load_controls(LIVE_CONTROLS)))
         self.assertTrue(self.m.has("Direct Mode Switch"))
         self.assertIs(FakeMixer.last, self.m)
         # the driver's controls, as the real card has them (testing.DRIVER_VERSION)
@@ -99,9 +99,9 @@ class FakeMixerTest(unittest.TestCase):
 
     def test_adding_a_control_it_has_replaces_it(self):
         c = self.m.controls["Optical Out Playback Switch"]
-        n = len(self.m.controls)
+        n = (len(self.m.controls), len(self.m.by_numid))
         d = self.m.add_bool("Optical Out Playback Switch", True, writable=False)
-        self.assertEqual((d.numid, len(self.m.controls), len(self.m.by_numid)), (c.numid, n, n))
+        self.assertEqual((d.numid, (len(self.m.controls), len(self.m.by_numid))), (c.numid, n))
         self.assertIs(self.m.by_numid[c.numid], d)
         self.assertTrue(self.m.get("Optical Out Playback Switch"))
 
@@ -146,6 +146,38 @@ class FakeEvents(unittest.TestCase):
             f._event(1, alsa.EVENT_MASK_VALUE)
         self.assertEqual(len(f.read_events()), 70000)
         self.assertEqual(f.read_events(), [])
+
+
+class SameNames(unittest.TestCase):
+    CM = "Playback Channel Map"
+
+    def test_the_live_card_has_both_channel_maps(self):
+        m = FakeMixer(live=True)
+        self.assertEqual(len(m.by_numid), 76)   # the card on 0.14.1: 76 controls, 75 names
+        self.assertEqual(len(m.controls), 75)
+        self.assertEqual([(c.device, c.count) for c in sorted(m.named(self.CM), key=lambda c: c.device)],
+                         [(0, 6), (4, 2)])
+        self.assertEqual(m.controls[self.CM].device, 0)   # a bare name means device 0, as in ALSA
+        self.assertEqual(m.get(self.CM), 3)
+        dev4 = next(c for c in m.named(self.CM) if c.device == 4)
+        self.assertEqual(m.get(dev4), 0)
+        self.assertEqual(m.get(dev4.numid), 0)
+        self.assertTrue(m.has(dev4.numid) and m.has(dev4) and m.has(self.CM))
+        self.assertFalse(m.has(999) or m.has("Nothing"))
+
+    def test_each_keeps_its_own_value(self):
+        spec = [{"name": self.CM, "type": alsa.TYPE_INTEGER, "count": 2, "min": 0, "max": 36,
+                 "items": [], "value": v, "iface": alsa.IFACE_PCM, "device": d}
+                for v, d in ((7, 4), (3, 0))]
+        m = FakeMixer(spec=spec)
+        dev4, dev0 = m.by_numid[1], m.by_numid[2]
+        self.assertIs(m.controls[self.CM], dev0)
+        m.set(dev4, 9)
+        self.assertEqual((m.get(dev4), m.get(self.CM)), (9, 3))
+        m.set(self.CM, 5)
+        self.assertEqual((m.get(dev4.numid), m.get(dev0)), (9, 5))
+        self.assertEqual(m.read_events(), [(1, alsa.EVENT_MASK_VALUE), (2, alsa.EVENT_MASK_VALUE)])
+        self.assertEqual(m.writes, [(self.CM, 9), (self.CM, 5)])
 
 
 if __name__ == "__main__":

@@ -75,15 +75,24 @@ class FakeMixer:
         False for the older rule (EQ only with SBX on)."""
         self.driver_rules = live if driver_rules is None else driver_rules
         self.eq_alone = eq_alone
-        self.controls, self.by_numid, self.values = {}, {}, {}
-        for i, s in enumerate(spec or load_controls(LIVE_CONTROLS if live else CONTROLS)):
-            c = alsa.Control(numid=i + 1, name=s["name"], type=s["type"], count=s["count"],
-                             min=s["min"], max=s["max"], items=list(s["items"]),
+        # values: {name: value} of the controls in .controls; extra_values:
+        # {numid: value} of the others that share a name (see mixer.by_name)
+        self.by_numid, self.values, self.extra_values = {}, {}, {}
+        specs = spec or load_controls(LIVE_CONTROLS if live else CONTROLS)
+        for i, s in enumerate(specs):
+            c = alsa.Control(numid=s.get("numid", i + 1), name=s["name"], type=s["type"],
+                             count=s["count"], min=s["min"], max=s["max"], items=list(s["items"]),
                              inactive=bool(s.get("inactive", False)),
-                             writable=s.get("writable", True))
-            self.controls[c.name] = c
+                             writable=s.get("writable", True),
+                             iface=s.get("iface", alsa.IFACE_MIXER), device=s.get("device", 0),
+                             subdevice=s.get("subdevice", 0), index=s.get("index", 0))
             self.by_numid[c.numid] = c
-            self.values[c.name] = s["value"]
+        self.controls = alsa.by_name(self.by_numid.values())
+        for s, c in zip(specs, self.by_numid.values()):
+            if self.controls[c.name] is c:
+                self.values[c.name] = s["value"]
+            else:
+                self.extra_values[c.numid] = s["value"]
         self.writes = []
         self._events = []
         self._r, self._w = os.pipe()
@@ -91,36 +100,61 @@ class FakeMixer:
         os.set_blocking(self._w, False)   # a test that never reads events mustn't hang
         FakeMixer.last = self
 
-    # sbae9kit.mixer.Mixer API
-    def has(self, name):
-        return name in self.controls
+    # sbae9kit.mixer.Mixer API: a control is a name, a numid or a Control
+    def _control(self, key):
+        return alsa.resolve(self.controls, self.by_numid, key)
 
-    def get(self, name):
-        if self.controls[name].type == alsa.TYPE_IEC958:
+    def _value(self, c):
+        return self.values[c.name] if self.controls[c.name] is c else self.extra_values[c.numid]
+
+    def has(self, key):
+        try:
+            self._control(key)
+            return True
+        except (KeyError, TypeError):
+            return False
+
+    def named(self, name):
+        return sorted((c for c in self.by_numid.values() if c.name == name), key=lambda c: c.numid)
+
+    def get(self, key):
+        c = self._control(key)
+        if c.type == alsa.TYPE_IEC958:
             # what the real get() reads: the integer view of the value, i.e.
             # the status bytes as a little-endian long (AES0 for the usual 4 / 6)
-            return int.from_bytes(bytes(self.values[name])[:8], "little", signed=True)
-        return self.values[name]
+            return int.from_bytes(bytes(self._value(c))[:8], "little", signed=True)
+        return self._value(c)
 
-    def set(self, name, value):
-        c = self.controls[name]
+    def set(self, key, value):
+        c = self._control(key)
+        name = c.name
         if c.type == alsa.TYPE_ENUMERATED and isinstance(value, str):
             value = c.items.index(value)
         if c.type == alsa.TYPE_BOOLEAN:
             value = bool(value)
         self.writes.append((name, value))
+        if self.controls[name] is not c:   # a same-name extra: no driver rules apply
+            self.extra_values[c.numid] = value
+            self._event(c.numid, alsa.EVENT_MASK_VALUE)
+            return
         if self.driver_rules and name == SBX and self._direct() and bool(value) != bool(self.values[name]):
             self._event(c.numid, alsa.EVENT_MASK_VALUE)   # locked: refused, mixers snap back
             return
         self._store(name, value)
 
-    def get_iec958(self, name):
-        return bytes(self.values[name])
+    def get_iec958(self, key):
+        return bytes(self._value(self._control(key)))
 
-    def set_iec958(self, name, status):
+    def set_iec958(self, key, status):
+        c = self._control(key)
         status = bytes(status)[:24]
-        self.writes.append((name, status))
-        self._store(name, status + bytes(self.values[name])[len(status):])
+        self.writes.append((c.name, status))
+        value = status + bytes(self._value(c))[len(status):]
+        if self.controls[c.name] is c:
+            self._store(c.name, value)
+        else:
+            self.extra_values[c.numid] = value
+            self._event(c.numid, alsa.EVENT_MASK_VALUE)
 
     def subscribe(self):
         return self._r
