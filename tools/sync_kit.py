@@ -11,7 +11,8 @@ so the kit is only ever changed here.
 
 Syncs only from a committed sbae9kit/: no uncommitted edits and no files
 git doesn't track (they'd be copied under a clean-looking commit). For a
-draft, test copy, --allow-dirty syncs anyway; its MANIFEST says "-dirty".
+draft, test copy, --allow-dirty syncs anyway; its MANIFEST says "-dirty",
+and the app's verify() rejects it unless SBAE9KIT_ALLOW_DIRTY=1.
 The app folder must already exist.
 """
 
@@ -27,12 +28,15 @@ from sbae9kit import KIT_VERSION, vendor  # noqa: E402
 SRC = os.path.join(ROOT, "sbae9kit")
 
 
-def commit():
+def commit(dirty):
+    """This repo's commit, with "-dirty" when sbae9kit/ itself has
+    uncommitted files (edits elsewhere in the repo don't count)."""
     try:
-        return subprocess.run(["git", "-C", ROOT, "describe", "--always", "--dirty"],
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],
                               capture_output=True, text=True, timeout=5).stdout.strip() or "unknown"
     except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
+        head = "unknown"
+    return head + ("-dirty" if dirty else "")
 
 
 def unclean():
@@ -50,7 +54,7 @@ def unclean():
     return out
 
 
-def sync(app):
+def sync(app, dirty):
     dest = os.path.join(app, "sbae9kit")
     tmp = dest + ".new"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -61,13 +65,13 @@ def sync(app):
         shutil.copy2(os.path.join(SRC, *name.split("/")), target)
     with open(os.path.join(tmp, "MANIFEST"), "w") as f:
         f.write("# sbae9kit, vendored from SbAe9-Kit by tools/sync_kit.py. Don't edit here.\n")
-        f.write(f"kit {KIT_VERSION}\ncommit {commit()}\n")
+        f.write(f"kit {KIT_VERSION}\ncommit {commit(dirty)}\n")
         for name in vendor.files(tmp):
             f.write(f"{name} {vendor.digest(os.path.join(tmp, *name.split('/')))}\n")
     shutil.rmtree(dest, ignore_errors=True)
     os.rename(tmp, dest)
-    problems = vendor.verify(dest)
-    print(f"{dest}: kit {KIT_VERSION} ({commit()})" + (f", PROBLEMS: {problems}" if problems else ""))
+    problems = vendor.verify(dest, allow_dirty=dirty)
+    print(f"{dest}: kit {KIT_VERSION} ({commit(dirty)})" + (f", PROBLEMS: {problems}" if problems else ""))
     return not problems
 
 
@@ -84,4 +88,4 @@ if __name__ == "__main__":
     if problems and not allow_dirty:
         sys.exit("sbae9kit/ isn't committed (commit it, or --allow-dirty for a test copy):\n  "
                  + "\n  ".join(problems))
-    sys.exit(0 if all(sync(os.path.abspath(a)) for a in apps) else 1)
+    sys.exit(0 if all(sync(os.path.abspath(a), bool(problems)) for a in apps) else 1)

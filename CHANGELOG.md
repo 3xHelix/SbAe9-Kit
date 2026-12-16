@@ -2,6 +2,21 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.4.8 (2026-12-15)
+
+Stricter copy check, from the review (the verify side of finding 7):
+
+- `vendor.verify()` fails a draft copy: one synced with `--allow-dirty`
+  from uncommitted kit files (its MANIFEST commit ends in "-dirty"). Set
+  `SBAE9KIT_ALLOW_DIRTY=1` to test a draft in an app, or pass
+  `allow_dirty=True`.
+- `vendor.verify()` fails a `.pyc` or `.pyo` outside `__pycache__`.
+  Python imports a lone `foo.pyc` even with no `foo.py`, so it could run
+  code the MANIFEST doesn't cover.
+- `sync_kit.py` marks "-dirty" only when `sbae9kit/` itself has
+  uncommitted files. Edits elsewhere in the repo (the changelog, tests) no
+  longer mark a committed kit as a draft.
+
 ## 0.4.7 (2026-12-15)
 
 Driver 0.14.1, from SBAE9's brief and the driver source:

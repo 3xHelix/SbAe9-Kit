@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -415,10 +416,10 @@ class VendorTest(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             kit = os.path.join(app, "sbae9kit")
-            self.assertEqual(vendor.verify(kit), [])
+            self.assertEqual(vendor.verify(kit, allow_dirty=True), [])
             with open(os.path.join(kit, "glass.py"), "a") as f:
                 f.write("# local tweak\n")
-            self.assertTrue(any("glass.py" in p for p in vendor.verify(kit)))
+            self.assertTrue(any("glass.py" in p for p in vendor.verify(kit, allow_dirty=True)))
         finally:
             shutil.rmtree(app)
 
@@ -442,12 +443,58 @@ class VendorTest(unittest.TestCase):
             kit = os.path.join(app, "sbae9kit")
             self.assertTrue(os.path.exists(os.path.join(kit, "_probe", "fixtures", "x.json")))
             self.assertIn("_probe/fixtures/x.json", vendor.read_manifest(kit))
-            self.assertEqual(vendor.verify(kit), [])
+            # untracked kit files make it a draft copy, which verify() rejects
+            self.assertTrue(vendor.read_manifest(kit)["commit"].endswith("-dirty"))
+            with mock.patch.dict(os.environ, {vendor.ALLOW_DIRTY_ENV: ""}):
+                self.assertTrue(vendor.verify(kit)[0].startswith("draft copy:"))
+            self.assertEqual(vendor.verify(kit, allow_dirty=True), [])
             os.remove(os.path.join(kit, "_probe", "fixtures", "x.json"))
-            self.assertTrue(any("missing" in p for p in vendor.verify(kit)))
+            self.assertTrue(any("missing" in p for p in vendor.verify(kit, allow_dirty=True)))
         finally:
             shutil.rmtree(sub)
             shutil.rmtree(app)
+
+    def _copy(self, commit):
+        """A synced copy whose MANIFEST names `commit`."""
+        import subprocess
+        app = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, app)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sync_kit.py"), "--allow-dirty", app],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        kit = os.path.join(app, "sbae9kit")
+        path = os.path.join(kit, "MANIFEST")
+        with open(path) as f:
+            lines = [f"commit {commit}\n" if line.startswith("commit ") else line for line in f]
+        with open(path, "w") as f:
+            f.writelines(lines)
+        return kit
+
+    def test_a_draft_copy_fails_unless_allowed(self):
+        kit = self._copy("b86eb6f-dirty")
+        with mock.patch.dict(os.environ, {vendor.ALLOW_DIRTY_ENV: ""}):
+            self.assertEqual(vendor.verify(kit), ["draft copy: synced from uncommitted kit files "
+                                                  "(commit b86eb6f-dirty); sync a committed kit"])
+            self.assertEqual(vendor.verify(kit, allow_dirty=True), [])
+        with mock.patch.dict(os.environ, {vendor.ALLOW_DIRTY_ENV: "1"}):
+            self.assertEqual(vendor.verify(kit), [])
+            self.assertEqual(len(vendor.verify(kit, allow_dirty=False)), 1)
+        with mock.patch.dict(os.environ, {vendor.ALLOW_DIRTY_ENV: ""}):
+            self.assertEqual(vendor.verify(self._copy("b86eb6f")), [])
+
+    def test_a_stray_compiled_file_fails(self):
+        kit = self._copy("b86eb6f")
+        cache = os.path.join(kit, "__pycache__")
+        os.makedirs(cache, exist_ok=True)
+        for path in (os.path.join(cache, "glass.cpython-314.pyc"), os.path.join(kit, "testing", "__pycache__", "x.pyc")):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "wb").close()
+        self.assertEqual(vendor.verify(kit, allow_dirty=False), [])
+        for rel in ("evil.pyc", "testing/old.pyo"):
+            open(os.path.join(kit, *rel.split("/")), "wb").close()
+        self.assertEqual(vendor.verify(kit, allow_dirty=False),
+                         [f"{rel}: compiled file outside __pycache__ (not part of the kit); delete it"
+                          for rel in ("evil.pyc", "testing/old.pyo")])
 
 
 class OddInput(unittest.TestCase):
