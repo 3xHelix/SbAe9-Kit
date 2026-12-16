@@ -14,7 +14,7 @@ from sbae9kit.testing.mixer import ANSWERING, LIVE_CONTROLS, FakeMixer, load_con
 
 class FakeMixerTest(unittest.TestCase):
     def setUp(self):
-        self.m = FakeMixer(0, live=True)    # the whole card; the default is driver 0.6.8
+        self.m = FakeMixer(0)    # the whole card, the default from kit 0.6.0
 
     def tearDown(self):
         self.m.close()
@@ -44,7 +44,7 @@ class FakeMixerTest(unittest.TestCase):
         # the snapshot's own state follows the driver's rule, whichever mode it was taken in
         self.assertEqual(self.m.controls["SBX Switch"].inactive, bool(self.m.get("Direct Mode Switch")))
         self.assertEqual(len(self.m.get_iec958("IEC958 Playback Con Mask")), 24)
-        old = FakeMixer(0)
+        old = FakeMixer(0, live=False)
         self.addCleanup(old.close)
         self.assertTrue(old.has("XLR Gain Capture Volume"))
         self.assertEqual(len(old.controls), 36)
@@ -93,7 +93,7 @@ class FakeMixerTest(unittest.TestCase):
         self.assertTrue(before.controls["EQ Preset"].inactive)
         before.set("SBX Switch", True)
         self.assertFalse(before.controls["EQ Preset"].inactive)
-        old = FakeMixer(0)        # 0.6.8: no rule
+        old = FakeMixer(0, live=False)        # 0.6.8: no rule
         self.addCleanup(old.close)
         old.set("SBX Switch", True)
         self.assertTrue(old.get("SBX Switch"))
@@ -203,7 +203,7 @@ class LosingTheCard(unittest.TestCase):
         self.assertTrue(m.get(ANSWERING))
         m.set(self.MASTER, True)
         # a card without the control
-        old = FakeMixer()
+        old = FakeMixer(live=False)
         old.stop_answering()
         self.assertFalse(old.has(ANSWERING))
         with self.assertRaises(alsa.AlsaError):

@@ -2,6 +2,23 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.6.0 (2026-12-16)
+
+The live card is the default fake.
+
+- `testing.FakeMixer()` is the whole card as the driver has it today
+  (`live=True`, with the driver's Direct Mode / SBX rule), and
+  `testing.FakePipeWire()` is its card profile's six nodes
+  (`fixture=LIVE_FIXTURE`). The driver 0.6.8 snapshots, the defaults
+  until now, are there on request: `FakeMixer(live=False)` and
+  `FakePipeWire(fixture=FIXTURE)`. Their names (`WHAT_U_HEAR`, `OPTICAL`,
+  `REAR_RCA`) go with `FIXTURE`; the live nodes are `LIVE_WHAT_U_HEAR`,
+  `LIVE_OPTICAL` and `LIVE_REAR_RCA`.
+- The live controls fixture says which interface Card Model (card) and
+  the IEC958 controls (PCM device 4) are on. It matches a fresh snapshot
+  of the card control for control, except Driver Health: an unreleased
+  driver build has 10 values, and the fixture keeps the released 9.
+
 ## 0.5.1 (2026-12-16)
 
 - `testing.FakeMixer`: after `lose_card()`, the fd stays readable once

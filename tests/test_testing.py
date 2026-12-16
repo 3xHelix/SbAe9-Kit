@@ -108,14 +108,26 @@ class Graph(Rig):
         self.pw.card_present(True)
         self.assertIsNotNone(self.pw.node(testing.OPTICAL_OUT))
 
-    def test_the_default_is_still_driver_0_6_8(self):
-        """The default (as before 0.4.0): driver 0.6.8's snapshot with the
-        drop-in configs' extra inputs; Rear RCA In and Optical Out opt-in."""
+    def test_the_default_is_the_whole_card(self):
+        """From kit 0.6.0 the defaults are the live card: every node it has."""
         pw = testing.FakePipeWire()
+        self.assertEqual(pw.fixture, testing.LIVE_FIXTURE)
+        self.assertEqual(self.node_names(pw), {SINK, MIC, testing.OPTICAL_OUT, testing.LIVE_WHAT_U_HEAR,
+                                               testing.LIVE_OPTICAL, testing.LIVE_REAR_RCA})
+        from sbae9kit.testing.mixer import FakeMixer, LIVE_CONTROLS, load_controls
+        m = FakeMixer()
+        self.addCleanup(m.close)
+        self.assertEqual(len(m.by_numid), len(load_controls(LIVE_CONTROLS)))
+        self.assertTrue(m.driver_rules)
+
+    def test_driver_0_6_8_on_request(self):
+        """Before kit 0.6.0 the default: driver 0.6.8's snapshot with the
+        drop-in configs' extra inputs; Rear RCA In and Optical Out opt-in."""
+        pw = testing.FakePipeWire(fixture=testing.FIXTURE)
         self.assertEqual(self.node_names(pw), {SINK, MIC, testing.WHAT_U_HEAR, testing.OPTICAL})
         self.assertEqual(testing.WHAT_U_HEAR, "alsa_input.ae9_what_u_hear")
         self.assertEqual(pw.node(MIC)["info"]["props"]["node.description"], testing.MIC_DESC)
-        pw = testing.FakePipeWire(rear_rca=True, optical_out=True)
+        pw = testing.FakePipeWire(rear_rca=True, optical_out=True, fixture=testing.FIXTURE)
         props = pw.node(testing.REAR_RCA)["info"]["props"]
         self.assertEqual((props["node.description"], props["api.alsa.path"]), ("AE-9 Rear RCA In", "hw:AE9,3"))
         self.assertEqual(ae9.input_kind(props), "rear_rca")
