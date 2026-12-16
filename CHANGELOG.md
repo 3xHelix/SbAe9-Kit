@@ -2,6 +2,14 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.5.1 (2026-12-16)
+
+- `testing.FakeMixer`: after `lose_card()`, the fd stays readable once
+  `read_events()` has handed over the pending events, as the real one
+  does (a disconnected card's control device always polls ready with an
+  error). A watcher on the fd now runs again and gets the `CardLost`.
+  Reported by SBC.
+
 ## 0.5.0 (2026-12-15)
 
 A lost card, designed with SBC and AudioMon (review findings 10 and 12).

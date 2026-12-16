@@ -3,6 +3,7 @@
 
 import errno
 import os
+import select
 import sys
 import unittest
 
@@ -160,6 +161,8 @@ class LosingTheCard(unittest.TestCase):
         self.assertTrue(m.lost)
         self.assertFalse(m.card_back)
         self.assertEqual(m.read_events(), [(m.controls[self.MASTER].numid, alsa.EVENT_MASK_VALUE)])
+        # still readable, so a watcher on the fd runs again and gets the CardLost
+        self.assertEqual(select.select([fd], [], [], 0)[0], [fd])
         with self.assertRaises(alsa.CardLost) as e:
             m.read_events()
         self.assertEqual(e.exception.errno, errno.ENODEV)

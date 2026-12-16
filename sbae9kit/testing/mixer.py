@@ -189,6 +189,8 @@ class FakeMixer:
         except BlockingIOError:
             pass
         ev, self._events = self._events, []
+        if self.lost:
+            self._wake()   # as the real fd: once the card is gone it stays ready (poll: error)
         return ev
 
     def rescan(self):
@@ -208,15 +210,13 @@ class FakeMixer:
     # test helpers: the card going away
     def lose_card(self):
         """The card is gone (unplugged, unbound, driver unloaded): the fd
-        turns readable, read_events() hands over what was pending and then
+        turns readable and stays so until the mixer is closed, as the real
+        one does; read_events() hands over what was pending and then
         raises CardLost (and closes, as the real mixer lets go), and every
         other call raises CardLost. has() and named() still answer."""
         self.lost = True
         self.card_back = False
-        try:
-            os.write(self._w, b"x")
-        except (BlockingIOError, OSError):
-            pass
+        self._wake()
 
     def reload_card(self):
         """As lose_card(), and the card is back at once: .card_back is True
@@ -237,10 +237,15 @@ class FakeMixer:
     # test helpers
     def _event(self, numid, mask):
         self._events.append((numid, mask))
+        self._wake()
+
+    def _wake(self):
         try:
             os.write(self._w, b"x")   # wakes the fd; read_events() reads self._events
         except BlockingIOError:
             pass                      # the pipe is full, so the fd is readable anyway
+        except OSError:
+            pass                      # closed
 
     def _store(self, name, value):
         self.values[name] = value
