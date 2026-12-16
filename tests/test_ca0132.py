@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Cards on the kernel's ca0132 driver: opt-in detection and the fake card."""
+
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from sbae9kit import boards, testing as kt  # noqa: E402
+from sbae9kit import mixer as alsa  # noqa: E402
+from sbae9kit.testing import ca0132  # noqa: E402
+
+BOTH = (boards.AE, boards.CA0132)
+
+
+class Detection(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.old_root = boards.ROOT
+        self.addCleanup(setattr, boards, "ROOT", self.old_root)
+        self.addCleanup(boards.refresh)
+
+    def cards(self, *cards, drivers=BOTH):
+        kt.fake_sound_tree(self.root, cards)
+        return boards.find_cards(drivers=drivers)
+
+    def test_off_by_default(self):
+        kt.fake_sound_tree(self.root, (kt.HDMI_CARD, kt.SBZ_CARD, kt.AE9_CARD))
+        self.assertEqual([c.key for c in boards.find_cards()], ["ae9"])
+        self.assertEqual(boards.current().key, "ae9")
+
+    def test_each_card(self):
+        for card, key, source in ((kt.SBZ_CARD, "sbz", "subsys"),
+                                  (kt.ZXR_CARD, "zxr", "codec_subsys"),
+                                  (kt.R3D_CARD, "r3d", "subsys"),
+                                  (kt.R3DI_CARD, "r3di", "subsys"),
+                                  (kt.AE5_CA0132, "ae5", "subsys"),
+                                  (kt.AE7_CA0132, "ae7", "subsys")):
+            with self.subTest(key):
+                found = self.cards(card)
+                self.assertEqual(len(found), 1)
+                c = found[0]
+                self.assertEqual((c.key, c.driver, c.source), (key, boards.CA0132, source))
+                self.assertIs(c.model, boards.CA0132_MODELS[key])
+                self.assertEqual(c.id, card[0])
+                self.assertTrue(c.model.provisional)
+
+    def test_ours_are_ae(self):
+        c = self.cards(kt.AE9_CARD)[0]
+        self.assertEqual(c.driver, boards.AE)
+        self.assertIsNone(c.codec_subsystem)
+
+    def test_two_drivers(self):
+        found = self.cards(kt.AE9_CARD, kt.HDMI_CARD, kt.SBZ_CARD)
+        self.assertEqual([(c.index, c.key, c.driver) for c in found],
+                         [(0, "ae9", "ae"), (2, "sbz", "ca0132")])
+        self.assertEqual(boards.find_card(prefer="sbz", drivers=BOTH).index, 2)
+
+    def test_two_ca0132_cards_get_their_own_ids(self):
+        found = self.cards(kt.SBZ_CARD, kt.AE5_CA0132)
+        self.assertEqual([c.id for c in found], ["Creative", "Creative_1"])
+        self.assertTrue(found[1].has_pcm("1p"))
+
+    def test_ca0132_only(self):
+        found = self.cards(kt.AE9_CARD, kt.SBZ_CARD, drivers=(boards.CA0132,))
+        self.assertEqual([c.key for c in found], ["sbz"])
+
+    def test_unknown_family(self):
+        kt.fake_sound_tree(self.root, (kt.AE9_CARD,))
+        with self.assertRaises(ValueError):
+            boards.find_cards(drivers=("ae", "emu10k1"))
+
+    def test_zxr_by_its_codec(self):
+        c = self.cards(kt.ZXR_CARD)[0]
+        self.assertEqual(c.codec_subsystem, 0x11020033)
+        self.assertFalse(c.has("input_select"))
+        self.assertEqual(c.features["hp_gain"], "zxr_600")
+
+    def test_dbpro_alone_is_no_card(self):
+        dbpro = kt.ZXR_CARD[:6] + (({"name": "CA0132", "subsystem": 0x1102003f},),)
+        self.assertEqual(self.cards(dbpro), [])
+
+    def test_codec_subsystem_when_sysfs_has_none(self):
+        no_pci = kt.R3D_CARD[:3] + (None,) + kt.R3D_CARD[4:]
+        c = self.cards(no_pci)[0]
+        self.assertEqual((c.key, c.source, c.subsystem), ("r3d", "codec_subsys", None))
+
+    def test_not_ca0132(self):
+        other = kt.SBZ_CARD[:6] + (({"name": "ALC1220", "vendor": 0x10ec0a20,
+                                     "subsystem": 0x11020023},),)
+        no_codec = kt.SBZ_CARD[:6]
+        unknown = kt.SBZ_CARD[:3] + ((0x1028, 0x0685),) + kt.SBZ_CARD[4:6] + (
+            ({"name": "CA0132", "subsystem": 0x10280685},),)   # an Alienware laptop
+        for card in (other, no_codec, unknown, kt.HDMI_CARD, kt.AE7_INTREE):
+            with self.subTest(card[2]):
+                self.assertEqual(self.cards(card), [])
+
+    def test_ae7_on_ca0132_and_ae7_waiting(self):
+        # the app decides what to make of both answers
+        found = self.cards(kt.AE7_CA0132)
+        self.assertEqual(found[0].key, "ae7")
+        kt.fake_ae7_pci(self.root, driver="snd_hda_intel")
+        self.assertEqual(boards.ae7_waiting(), "kernel")
+
+    def test_identify(self):
+        self.assertEqual(boards.ca0132_identify((0x1102, 0x0023), 0x11020023)[0].key, "sbz")
+        self.assertEqual(boards.ca0132_identify((0x1102, 0x0023), 0x11020033)[0].key, "zxr")
+        self.assertEqual(boards.ca0132_identify((0x1102, 0x0071), 0x11020071), (None, None))
+        self.assertEqual(boards.ca0132_identify(None, None), (None, None))
+
+    def test_models_stay_apart(self):
+        # MODELS (ours) is unchanged: name and PipeWire lookups never see ca0132's
+        self.assertEqual(set(boards.MODELS), {"ae9", "ae7", "ae5"})
+        self.assertTrue(all(m.driver == boards.AE for m in boards.MODELS.values()))
+        self.assertTrue(all(m.driver == boards.CA0132 for m in boards.CA0132_MODELS.values()))
+        self.assertEqual(set(boards.CA0132_QUIRKS.values()) | {"zxr"}, set(ca0132.MODELS))
+        self.assertEqual(set(boards.CA0132_MODELS), set(ca0132.MODELS))
+
+
+class Controls(unittest.TestCase):
+    def names(self, model, **kw):
+        return [s["name"] for s in ca0132.controls(model, **kw)]
+
+    def test_every_model(self):
+        for m in ca0132.MODELS:
+            with self.subTest(m):
+                names = self.names(m)
+                for n in ("Master Playback Volume", "Enable OutFX Playback Switch",
+                          "FX: Equalizer Preset Switch", "EQ Band9 Playback Volume",
+                          "Output Select", "VoiceFX Capture Switch", "What U Hear Capture Switch"):
+                    self.assertIn(n, names)
+                self.assertFalse(any(s["inactive"] for s in ca0132.controls(m)))
+
+    def test_per_quirk(self):
+        self.assertNotIn("Input Source", self.names("zxr"))
+        self.assertIn("ZxR: 600 Ohm Gain", self.names("zxr"))
+        self.assertNotIn("IEC958 Playback Switch", self.names("zxr"))
+        for m in ("ae5", "ae7"):
+            self.assertIn("AE-5: Headphone Gain", self.names(m))
+            self.assertIn("AE-5: Sound Filter", self.names(m))
+        self.assertNotIn("AE-5: Headphone Gain", self.names("sbz"))
+        self.assertIn("AE-5 LED Strip", self.names("ae5"))
+        self.assertNotIn("AE-5 LED Strip", self.names("ae5", led_strip=False))
+        self.assertNotIn("AE-5 LED Strip", self.names("ae7"))
+        self.assertIn("FX: Echo Cancellation Capture Switch", self.names("r3di"))
+        self.assertNotIn("FX: Echo Cancellation Capture Switch", self.names("sbz"))
+        self.assertIn("IEC958 Capture Switch", self.names("sbz"))
+        self.assertNotIn("IEC958 Capture Switch", self.names("ae5"))
+        with self.assertRaises(ValueError):
+            ca0132.controls("ae9")
+
+    def test_double_space_items(self):
+        f = ca0132.FakeCa0132Mixer("ae5")
+        self.assertEqual(f.controls["AE-5: Headphone Gain"].items[0], "Low (16-31  Ohms)")
+
+    def test_led_strip_is_a_card_control(self):
+        f = ca0132.FakeCa0132Mixer("ae5")
+        self.assertEqual(f.controls["AE-5 LED Strip"].iface, alsa.IFACE_CARD)
+        self.assertEqual(f.controls["AE-5 LED Strip"].count, 300)
+
+    def test_channel_maps(self):
+        f = ca0132.FakeCa0132Mixer("sbz")
+        maps = {(c.name, c.device, c.count) for c in f.by_numid.values() if "Channel Map" in c.name}
+        self.assertEqual(maps, {("Playback Channel Map", 0, 6), ("Playback Channel Map", 1, 2),
+                                ("Capture Channel Map", 2, 2), ("Capture Channel Map", 1, 2)})
+        self.assertEqual(f.controls["Playback Channel Map"].device, 0)
+
+    def test_no_driver_rules(self):
+        f = ca0132.FakeCa0132Mixer("sbz")
+        f.set("EQ Band0 Playback Volume", 30)
+        f.set("FX: Surround Playback Switch", True)
+        self.assertEqual(f.get("EQ Band0 Playback Volume"), 30)
+        self.assertFalse(any(c.inactive for c in f.by_numid.values()))
+        self.assertEqual(f.read_events()[-1][1], alsa.EVENT_MASK_VALUE)
+
+    def test_start_values(self):
+        f = ca0132.FakeCa0132Mixer("sbz")
+        self.assertFalse(f.get("FX: Surround Playback Switch"))
+        self.assertTrue(f.get("FX: Crystalizer Playback Switch"))
+        self.assertEqual(f.get("Wedge Angle Capture Volume"), 10)
+        self.assertEqual(f.get("FX: X-Bass Crossover Playback Volume"), 8)
+
+    def test_ae7_input_source_takes_two(self):
+        f = ca0132.FakeCa0132Mixer("ae7")
+        self.assertEqual(len(f.controls["Input Source"].items), 3)
+        f.read_events()
+        f.set("Input Source", "Front Microphone")
+        self.assertEqual(f.get("Input Source"), 0)
+        self.assertEqual(f.read_events(), [])
+        self.assertEqual(f.writes[-1], ("Input Source", "Front Microphone"))
+        f.set("Input Source", "Line In")
+        self.assertEqual(f.get("Input Source"), 1)
+        g = ca0132.FakeCa0132Mixer("sbz")
+        g.set("Input Source", 2)
+        self.assertEqual(g.get("Input Source"), 2)
+
+    def test_past_the_items(self):
+        f = ca0132.FakeCa0132Mixer("sbz")
+        f.set("Output Select", 5)
+        self.assertEqual(f.get("Output Select"), 0)
+
+    def test_lost_card_still_raises(self):
+        f = ca0132.FakeCa0132Mixer("ae7")
+        f.lose_card()
+        with self.assertRaises(alsa.CardLost):
+            f.set("Input Source", 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

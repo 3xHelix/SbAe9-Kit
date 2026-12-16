@@ -2,6 +2,37 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.0 (2026-12-16)
+
+Cards on the kernel's ca0132 driver, opt-in (multi-card phase 0, for SBC).
+
+- `boards`: a driver family per model, `model.driver` / `card.driver`:
+  `"ae"` (ours) or `"ca0132"` (the kernel's). `find_cards(drivers=("ae",
+  "ca0132"))` also finds the Sound Blaster Z, ZxR, Recon3D, Recon3Di, AE-5
+  and AE-7 on ca0132 (`CA0132_MODELS`): cards on `snd_hda_intel` whose
+  codec (`/proc/asound/<id>/codec#N`) has Vendor Id 0x11020011, picked as
+  the kernel picks its quirk (`CA0132_QUIRKS`, `ca0132_identify()`): the
+  PCI subsystem, then the codec's Subsystem Id (the ZxR). `card.source`
+  says which ("subsys" / "codec_subsys"), and `card.codec_subsystem` holds
+  the codec's id. The default (`drivers=("ae",)`) finds what it found
+  before, and `MODELS` is unchanged. An unknown family raises ValueError.
+  The ca0132 models are provisional: built from the kernel source, not a
+  card.
+- `testing`: ca0132 cards for `fake_sound_tree()` (`SBZ_CARD`,
+  `ZXR_CARD`, `R3D_CARD`, `R3DI_CARD`, `AE5_CA0132`, `AE7_CA0132`). A
+  card's optional 7th field is its codecs, written as `codec#N` files.
+  Two cards with the same id get `_1`, `_2`, as ALSA names them.
+- `testing.ca0132`: each model's controls (`controls(model)`, exact names,
+  types, ranges, items and start values from the source) and
+  `FakeCa0132Mixer(model)`: no driver rules (ca0132 greys nothing out),
+  and the driver's refusals (the AE-7's Input Source takes two of its three
+  items; an enum write past its items changes nothing). The amp ranges,
+  jack controls and IEC958 start bytes aren't in the source (see the
+  module).
+- `testing.FakeMixer`: once closed, calls fail as the real mixer's do
+  (`AlsaError(ENODEV)`, "mixer closed"; `CardLost` if the card was lost).
+  `has()` and `named()` still answer.
+
 ## 0.6.0 (2026-12-16)
 
 The live card is the default fake.

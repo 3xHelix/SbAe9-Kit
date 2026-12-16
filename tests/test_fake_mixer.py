@@ -210,6 +210,34 @@ class LosingTheCard(unittest.TestCase):
             old.set(self.MASTER, True)
 
 
+class Closed(unittest.TestCase):
+    """A closed FakeMixer refuses calls as the real one does (kit 0.7.0)."""
+
+    def test_closed_refuses(self):
+        m = FakeMixer()
+        m.close()
+        m.close()                                 # twice is fine
+        for call in (lambda: m.get("SBX Switch"), lambda: m.set("SBX Switch", True),
+                     lambda: m.get_iec958("IEC958 Playback Default"),
+                     lambda: m.set_iec958("IEC958 Playback Default", b"\x04"),
+                     m.subscribe, m.read_events, m.rescan, lambda: m.refresh_info(1)):
+            with self.assertRaises(alsa.AlsaError) as e:
+                call()
+            self.assertNotIsInstance(e.exception, alsa.CardLost)
+            self.assertEqual(e.exception.errno, errno.ENODEV)
+        self.assertTrue(m.has("SBX Switch"))
+        self.assertEqual(len(m.named("Playback Channel Map")), 2)
+
+    def test_lost_then_closed_is_card_lost(self):
+        m = FakeMixer()
+        m.lose_card()
+        with self.assertRaises(alsa.CardLost):
+            m.read_events()                       # closes, as the real one lets go
+        self.assertTrue(m.closed)
+        with self.assertRaises(alsa.CardLost):
+            m.get("SBX Switch")
+
+
 class SameNames(unittest.TestCase):
     CM = "Playback Channel Map"
 
