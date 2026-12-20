@@ -77,6 +77,7 @@ class FakeAsound:
         return p.value if isinstance(p, ctypes.c_void_p) else p
 
     def patches(self):
+        self.calls = []
         f = {
             "snd_ctl_open": self.open, "snd_ctl_close": self.close,
             "snd_ctl_elem_list": lambda h, lst: -5 if self.fail_list else 0,
@@ -92,7 +93,8 @@ class FakeAsound:
             "snd_ctl_elem_list_get_index": lambda lst, i: self.ids[i][4],
             # the fake pointers must never reach the real libasound
             "snd_ctl_elem_id_set_numid": lambda id_, numid: None,
-            "snd_ctl_elem_value_set_id": lambda val, id_: None,
+            "snd_ctl_elem_value_set_id": lambda val, id_: self.calls.append("set_id"),
+            "snd_ctl_elem_value_clear": lambda val: self.calls.append("clear"),
         }
         f.update({
             "snd_ctl_card_info": lambda h, info: -errno.ENODEV if self.gone else 0,
@@ -111,6 +113,8 @@ class FakeAsound:
             f[f"snd_ctl_{name}_free"] = self._free(kind)
         return [mock.patch.object(alsa, k, v) for k, v in f.items()] + [
             mock.patch.object(alsa.Mixer, "_load_info", lambda self, c: None)]
+
+    calls = None   # set per instance in patches()
 
     def clean(self):
         return not self.live and not self.space and not self.handles
@@ -147,6 +151,15 @@ class LosingTheCard(unittest.TestCase):
             with self.assertRaises(alsa.CardLost):
                 call()
         m.close()   # still fine
+
+    def test_each_access_starts_from_a_clean_value(self):
+        # the kernel copies our value buffer in, and a driver's get fills only
+        # what it knows (an IEC958 mask: 1-2 of 24 bytes): clear it, then set
+        # the id (clearing wipes the id too), on every get and set (kit 0.7.3)
+        lib, m = self.mixer()
+        m.get("Master Playback Switch")
+        m.set("Master Playback Switch", True)
+        self.assertEqual(lib.calls[-4:], ["clear", "set_id", "clear", "set_id"])
 
     def test_gone_on_a_write_or_read(self):
         for call in (lambda m: m.set("Master Playback Switch", True), lambda m: m.get("Master Playback Switch")):

@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""The AE-5 / AE-5 Plus on our driver (kit 0.7.3): the model row, the fake
+card built from a real AE-5 Plus, its PipeWire objects, and waiting("ae5")."""
+
+import os
+import shutil
+import tempfile
+import unittest
+
+from sbae9kit import ae9, boards, testing
+from sbae9kit.testing import ae5
+from sbae9kit.testing.pipewire import FakePipeWire
+
+
+class Model(unittest.TestCase):
+
+    def test_reserved_until_the_driver_ships_it(self):
+        m = boards.MODELS["ae5"]
+        self.assertEqual((m.card_id, m.supported, m.provisional, m.driver), ("AE5", False, True, "ae"))
+        self.assertEqual(m.subsys, (0x0051, 0x0191))
+
+    def test_features_from_the_driver(self):
+        f = boards.MODELS["ae5"].features
+        for word in ("lighting", "line_in", "input_select", "front_mic", "head_unit",
+                     "optical_in", "dsd", "direct_51", "aux_in"):
+            self.assertFalse(f[word], word)
+        self.assertEqual((f["hp_gain"], f["dac_filters"], f["optical_out_max"]), ("software", 3, 96000))
+        self.assertEqual(f["direct_rates"][-1], 384000)
+        self.assertEqual((f["direct_channels"], f["formats"]), (2, ("S32_LE",)))
+        self.assertEqual(f["speaker_codes"], "ae9")
+        self.assertTrue(f["encoder"] and f["speaker_setup"])
+
+    def test_the_plus_by_subsystem(self):
+        m = boards.MODELS["ae5"]
+        self.assertEqual(boards.Card(0, "AE5", m, subsystem=0x0191).name, ae5.PLUS_NAME)
+        self.assertEqual(boards.Card(0, "AE5", m, subsystem=0x0051).name, ae5.NAME)
+        self.assertEqual(boards.Card(0, "AE5", m).name, m.name)
+        self.assertEqual(boards.Card(0, "AE9", boards.MODELS["ae9"], subsystem=0x0071).name,
+                         "Sound Blaster AE-9")
+        c = boards.Card(0, "Creative", boards.CA0132_MODELS["ae5"], subsystem=0x0191)
+        self.assertEqual(c.name, ae5.PLUS_NAME)
+
+    def test_found_on_our_driver(self):
+        root = tempfile.mkdtemp(prefix="kit-ae5-")
+        self.addCleanup(shutil.rmtree, root, True)
+        old = boards.ROOT
+        self.addCleanup(lambda: (setattr(boards, "ROOT", old), boards.refresh()))
+        testing.fake_sound_tree(root, (testing.AE5_PLUS_CARD,))
+        self.assertEqual(boards.find_cards(), [])
+        (c,) = boards.find_cards(supported_only=False)
+        self.assertEqual((c.key, c.id, c.name), ("ae5", "AE5", ae5.PLUS_NAME))
+        (c,) = boards.find_cards(supported_only=False,
+                                 card_model={0: ae5.controls()[-1]["items"][0]})
+        self.assertEqual((c.key, c.source), ("ae5", "card_model"))
+
+
+class Controls(unittest.TestCase):
+
+    def test_the_real_cards_controls(self):
+        names = [c["name"] for c in ae5.controls()]
+        self.assertEqual(len(names), 76)
+        for n in ("Headphone Gain", "Card Front Plugged", "Noise Reduction Capture Volume",
+                  "Mic Monitor Playback Switch", "Line Out Virtualization Switch",
+                  "Direct Mode Switch", "SBX Switch", "Driver Health", "Card Model"):
+            self.assertIn(n, names)
+        for n in ("PCM Bit Depth", "Head Unit Display", "Head Unit Phantom Power"):
+            self.assertNotIn(n, names)
+        gain = next(c for c in ae5.controls() if c["name"] == "Headphone Gain")
+        self.assertEqual(gain["items"], ["Low", "Normal", "High"])
+
+    def test_card_model(self):
+        self.assertEqual(ae5.FakeAe5Mixer().controls["Card Model"].items, [ae5.PLUS_NAME])
+        self.assertEqual(ae5.FakeAe5Mixer(plus=False).controls["Card Model"].items, [ae5.NAME])
+        self.assertEqual(boards.model_by_name(ae5.PLUS_NAME).key, "ae5")
+
+    def test_driver_rules_as_the_ae9(self):
+        f = ae5.FakeAe5Mixer()
+        self.assertTrue(f.controls["FX Surround Switch"].inactive)     # SBX off
+        f.set("SBX Switch", True)
+        self.assertFalse(f.controls["FX Surround Switch"].inactive)
+        f.set("Direct Mode Switch", True)
+        self.assertTrue(f.controls["SBX Switch"].inactive)
+
+    def test_card_info(self):
+        info = ae5.card_info()
+        self.assertEqual((info["card_id"], info["params"]["ae5"]), ("AE5", "1"))
+        self.assertEqual(sorted(info["pcms"]), ["pcm0c", "pcm0p", "pcm2c", "pcm4p"])
+        self.assertEqual(info["pcms"]["pcm4p"]["id"], "AE-5 Optical Out")
+
+
+class PipeWire(unittest.TestCase):
+
+    def test_profile_nodes(self):
+        objs = ae5.pw_objects(index=1)
+        nodes = {o["info"]["props"]["node.name"]: o["info"]["props"] for o in objs
+                 if o["type"] == "PipeWire:Interface:Node"}
+        self.assertEqual(set(nodes), {ae5.SINK, ae5.OPTICAL_OUT, ae5.MIC, ae5.WHAT_U_HEAR})
+        self.assertEqual(nodes[ae5.OPTICAL_OUT]["api.alsa.path"], "hw:1,4")
+        self.assertEqual(nodes[ae5.WHAT_U_HEAR]["alsa.device"], 2)
+        for p in nodes.values():
+            self.assertEqual((p["alsa.id"], p["alsa.card"]), ("AE5", 1))
+            self.assertNotIn("AE-9", " ".join(str(v) for v in p.values()))
+            self.assertTrue(ae9.is_our_card(p))
+
+    def test_fallback_is_the_real_pair(self):
+        objs = ae5.pw_objects(profile=False)
+        names = [o["info"]["props"].get("node.name") for o in objs]
+        self.assertEqual(names[1:], [ae5.FALLBACK_SINK, ae5.FALLBACK_SOURCE])
+
+    def test_into_the_fake_graph(self):
+        pw = FakePipeWire(card=False)
+        ids = pw.add_card_objects(ae5.pw_objects())
+        self.assertEqual(len(ids), 4)
+        self.assertEqual(len(pw.ports(ids[ae5.SINK])), 4)          # playback + monitor
+
+
+class Waiting(unittest.TestCase):
+
+    def root(self):
+        root = tempfile.mkdtemp(prefix="kit-ae5w-")
+        self.addCleanup(shutil.rmtree, root, True)
+        return root
+
+    def pci(self, root, slot, subsys, driver=None):
+        d = os.path.join(root, "sys", "bus", "pci", "devices", slot)
+        os.makedirs(d)
+        for f, v in (("vendor", 0x1102), ("device", 0x0012), ("subsystem_vendor", 0x1102),
+                     ("subsystem_device", subsys)):
+            with open(os.path.join(d, f), "w") as fh:
+                fh.write(f"0x{v:04x}\n")
+        if driver:
+            drv = os.path.join(root, "sys", "bus", "pci", "drivers", driver)
+            os.makedirs(drv, exist_ok=True)
+            os.symlink(drv, os.path.join(d, "driver"))
+
+    def test_states(self):
+        root = self.root()
+        self.assertIsNone(boards.waiting("ae5", root))
+        self.pci(root, "0000:05:00.0", 0x0191, "snd_hda_intel")
+        self.assertEqual(boards.waiting("ae5", root), "kernel")
+        self.assertIsNone(boards.waiting("ae7", root))
+        text, command, reboot = boards.AE5_WAITING["kernel"]
+        self.assertEqual((command, reboot), ("sudo ae9-ae5-enable", True))
+        self.assertIn("AE-5", text)
+
+    def test_ours_or_unbound(self):
+        root = self.root()
+        self.pci(root, "0000:05:00.0", 0x0051, boards.DRIVER)
+        self.assertIsNone(boards.waiting("ae5", root))
+        root = self.root()
+        self.pci(root, "0000:05:00.0", 0x0051)
+        self.assertEqual(ae9.waiting("ae5", root), "unbound")
+
+    def test_a_recon3d_is_not_an_ae5(self):
+        root = self.root()
+        self.pci(root, "0000:05:00.0", 0x0013, "snd_hda_intel")
+        self.assertIsNone(boards.waiting("ae5", root))
+
+    def test_unknown_model(self):
+        with self.assertRaises(ValueError):
+            boards.waiting("ae9")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,49 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.3 (2026-12-20)
+
+The AE-5 / AE-5 Plus on our driver, and the ca0132 fakes checked against a
+real card. A fix in the mixer for both apps. AE-5 rows asked for by SBC.
+
+- `mixer.Mixer`: every get and set starts from a cleared value. The kernel
+  copies the app's buffer in, and a driver fills only what it knows (an
+  IEC958 mask sets 1-2 of its 24 bytes), so `get_iec958()` returned the
+  previous control's bytes in the rest: "IEC958 Playback Pro Mask" read
+  Con Mask's 0xff. Seen on an AE-5 Plus on both drivers.
+- `boards.MODELS["ae5"]`, for driver 0.15.0 (unreleased; experimental,
+  opt-in `ae5=1`): still reserved (`supported=False`) and provisional until
+  that ships. One model for the AE-5 (subsystem 0x0051) and AE-5 Plus
+  (0x0191), named "Sound BlasterX AE-5". Features from the driver: no
+  lighting, line-in, input select or front mic (on our driver); Headphone
+  Gain (Low / Normal / High), 3 DAC filters, optical out to 96 kHz, an
+  encoder, Speaker Setup, Direct Mode in stereo to 384 kHz. New feature
+  words: `speaker_codes` ("ae9": its Speaker Config is the AE-9's; set on
+  the AE-9 too) and `names` ({subsystem: name}). The ca0132 AE-5 row keeps
+  its lighting.
+- `Card.name` is the card's own name: "Sound BlasterX AE-5 Plus" on 0x0191,
+  on either driver; the model's name otherwise.
+- `boards.waiting(key)`: an AE-7 or AE-5 the driver doesn't run ("kernel",
+  "parked" (AE-7 only), "unbound", or None), with `WAITING[key][state]`'s
+  words and commands; `AE5_WAITING`, `AE5_ENABLE` ("sudo ae9-ae5-enable"),
+  `AE5_STATUS`. `ae7_waiting()` is `waiting("ae7")`. Drivers before 0.15.0
+  can't run an AE-5, so offer the command only with one that has it.
+- `testing.ae5`, from snapshots of an AE-5 Plus on the ae5-port build:
+  `FakeAe5Mixer(plus=True)` (76 controls, with the AE-9's Direct Mode /
+  SBX rule), `controls()`, `card_info()`, and `pw_objects(profile=True,
+  index, pci)`: the profile set's Analog Out, Optical Out, Mic In and What U
+  Hear nodes (built from the AE-9's: descriptions are a guess until a card
+  runs the profile set), or the real "stereo-fallback" pair with
+  `profile=False`. `testing.AE5_CARD` (0x0051) and `AE5_PLUS_CARD` (0x0191)
+  have PCMs 0p, 0c, 2c, 4p.
+- `testing.ca0132`, checked against a real AE-5 Plus on the kernel's driver
+  (7.3.9): the amps are 0-99 (`AMP_MAX`), starting at 90 (Capture at 99);
+  the AE-5 has its nine jack controls; IEC958 Playback Default starts
+  `[4, 0, 0, 0]`; IEC958 Playback Switch, and the AE-5's HP/Speaker Auto
+  Detect, start off. Other cards' jacks are still unknown.
+- `tools/snapshot_card.py --card ID` snapshots any card (by ALSA id); the
+  AE-9 without it, as before.
+
 ## 0.7.2 (2026-12-16)
 
 The fake mixer reads and writes channels as the real one does. Reported by SBC.

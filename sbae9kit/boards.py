@@ -106,6 +106,10 @@ class Model:
 #   input_select     a Microphone / Line-In combo jack ("Multipurpose Input Select")
 #   front_mic        a Front Microphone (front-panel audio header)
 #   speaker_setup    Speaker Setup: Bass Redirect, speaker levels and distances
+#   speaker_codes    "ae9": the "Speaker Config" items and values are the AE-9's
+#                    (absent: the app's own per-card logic)
+#   names            {PCI subsystem: card name} where one model covers several
+#                    cards (the AE-5 and AE-5 Plus): Card.name picks from it
 # Rates and formats (None: the app keeps its own driver-version logic, as on
 # the AE-9; a version check can't tell the cards apart, both report the same):
 #   dsp_rates        playback rates in DSP mode
@@ -117,13 +121,14 @@ class Model:
 # Sources: the driver for the AE-9; Creative's Sound Blaster Command support
 # notes (AE-9 200213, AE-7 200221, AE-5 / AE-5 Plus 200282) for the others.
 _SW_GAIN = ("Low (16 - 31 ohm)", "Normal (32 - 149 ohm)", "High (150 - 600 ohm)")
+_AE5_NAMES = {0x0051: "Sound BlasterX AE-5", 0x0191: "Sound BlasterX AE-5 Plus"}   # by PCI subsystem
 MODELS = {
     "ae9": Model("ae9", "AE-9", "Sound Blaster AE-9", "AE9", "ae9", (0x0071,), True, features={
         "head_unit": True, "optical_in": True, "direct_51": True, "dsd": True,
         "hp_gain": "switch", "dsp_51_analog": True, "optical_out_max": 192000,
         "dac_filters": 7, "lighting": False, "encoder": True,
         "aux_in": True, "line_in": False, "input_select": False, "front_mic": False,
-        "speaker_setup": True, "dsp_rates": None, "direct_rates": None,
+        "speaker_setup": True, "speaker_codes": "ae9", "dsp_rates": None, "direct_rates": None,
         "direct_channels": None, "mic_rates": None, "whu_rates": None, "formats": None}),
     "ae7": Model("ae7", "AE-7", "Sound Blaster AE-7", "AE7", "ae7", (0x0081,), True,
                  # driver 0.14.1. Provisional: the driver still calls the AE-7
@@ -160,13 +165,32 @@ MODELS = {
                                               # kHz (test rates), 48 only with CrystalVoice on
         "whu_rates": (44100, 48000),     # 6 channels at 48 kHz from 0.14.1 (untested)
         "formats": ("S32_LE",)}),
-    "ae5": Model("ae5", "AE-5", "Sound Blaster AE-5", "AE5", "ae5", (0x0051, 0x0191), False,
+    "ae5": Model("ae5", "AE-5", "Sound BlasterX AE-5", "AE5", "ae5", (0x0051, 0x0191), False,
+                 # driver 0.15.0 (unreleased): experimental, opt-in (ae5=1 via
+                 # `sudo ae9-ae5-enable`). Reserved (supported=False) until it's
+                 # released; facts from SBAE9 and a snapshot of an AE-5 Plus on
+                 # the ae5-port build (testing.ae5). One model for both cards:
+                 # Card.name gives "... AE-5 Plus" by the PCI subsystem
                  provisional=True, pci_devices=(0x0012,), features={
+        "names": _AE5_NAMES,
         "head_unit": False, "optical_in": False, "direct_51": False, "dsd": False,
-        "hp_gain": "software", "hp_gain_names": _SW_GAIN, "dsp_51_analog": True,
-        "optical_out_max": 96000, "dac_filters": 3, "lighting": True,
-        "encoder": False,     # the AE-5 Plus has one: told apart once the AE-5 is supported
-        "aux_in": False, "line_in": True, "input_select": True, "front_mic": True}),
+        "hp_gain": "software",            # "Headphone Gain": Low / Normal / High, as the AE-7
+        "hp_gain_names": _SW_GAIN, "dsp_51_analog": True,
+        "optical_out_max": 96000,         # PCM 4, "AE-5 Optical Out", 44.1-96 kHz;
+                                          # "Optical Out Mirror Switch" as the AE-7's
+        "dac_filters": 3,
+        "dac_filter_names": ("Fast Roll Off", "Slow Roll Off", "Minimum Phase"),
+        "lighting": False,                # not on our driver yet (the ca0132 row has it)
+        "encoder": True,                  # Dolby / DTS in software over optical out (SBAE9)
+        "aux_in": False, "line_in": False, "input_select": False, "front_mic": False,
+        "speaker_setup": True,            # levels -12..0 dB, distances to 200 cm, as the AE-7
+        "speaker_codes": "ae9",           # "Speaker Config" items and values are the AE-9's
+        "dsp_rates": (44100, 48000, 88200, 96000),
+        "direct_rates": (44100, 48000, 88200, 96000, 192000, 384000),
+        "direct_channels": 2,
+        "mic_rates": (44100, 48000, 96000),
+        "whu_rates": (44100, 48000),      # 6 channels at 48 kHz too
+        "formats": ("S32_LE",)}),
 }
 
 
@@ -202,9 +226,9 @@ CA0132_MODELS = {
                  provisional=True, driver=CA0132, features=_ca0132(optical_in=True)),
     "r3di": Model("r3di", "Recon3Di", "Sound Blaster Recon3Di", "", "r3di", (), True,
                   provisional=True, driver=CA0132, features=_ca0132()),   # on the motherboard
-    "ae5": Model("ae5", "AE-5", "Sound Blaster AE-5", "", "ae5", (), True, provisional=True,
+    "ae5": Model("ae5", "AE-5", "Sound BlasterX AE-5", "", "ae5", (), True, provisional=True,
                  pci_devices=(0x0012,), driver=CA0132, features=_ca0132(
-                     hp_gain="software", dac_filters=3,
+                     names=_AE5_NAMES, hp_gain="software", dac_filters=3,
                      lighting=True)),       # "AE-5 LED Strip": newer kernels only
     "ae7": Model("ae7", "AE-7", "Sound Blaster AE-7", "", "ae7", (), True, provisional=True,
                  driver=CA0132, features=_ca0132(
@@ -247,7 +271,9 @@ class Card:
 
     @property
     def name(self):
-        return self.model.name
+        """The card's own name: the model's, or by PCI subsystem when the
+        model covers several cards ("Sound BlasterX AE-5 Plus", kit 0.7.3)."""
+        return self.model.features.get("names", {}).get(self.subsystem, self.model.name)
 
     @property
     def key(self):
@@ -559,13 +585,41 @@ AE7_WAITING = {
 }
 
 
-def ae7_waiting(root=None):
-    """An AE-7 the driver doesn't run, first one by PCI address:
+# An AE-5 / AE-5 Plus the driver doesn't run (driver 0.15.0: the AE-5 is
+# opt-in, `ae5=1` via `sudo ae9-ae5-enable`; see the driver's docs/AE5.md).
+# Unlike the AE-7's, "off" parks nothing: the kernel's own driver (snd_hda_intel
+# with ca0132) runs the card. Drivers before 0.15.0 can't run it at all, so an
+# app offers AE5_ENABLE only with a driver that has the AE-5 (its ae5 option).
+AE5_PCI = (CREATIVE, 0x0012, CREATIVE, (0x0051, 0x0191))   # the last: AE-5, AE-5 Plus
+AE5_ENABLE = "sudo ae9-ae5-enable"               # then reboot
+AE5_STATUS = "ae9-ae5-enable --status"
+AE5_WAITING = {
+    "kernel": ("The AE-5 is on the kernel's own driver: the driver's experimental "
+               "AE-5 support is off.", AE5_ENABLE, True),
+    "unbound": ("Enabling the AE-5's experimental support isn't finished: no driver "
+                "runs the card.", AE5_STATUS, False),
+}
+# waiting(key)'s words and commands, by model key
+WAITING = {"ae7": AE7_WAITING, "ae5": AE5_WAITING}
+_WAIT_PCI = {"ae7": AE7_PCI, "ae5": AE5_PCI}
+_PARK_FILES = {"ae7": AE7_PARK_FILES, "ae5": ()}
+
+
+def _pci_match(ids, want):
+    return all(w == i if not isinstance(w, tuple) else i in w for i, w in zip(ids, want))
+
+
+def waiting(key, root=None):
+    """A card of model `key` ("ae7", "ae5") the driver doesn't run, first one
+    by PCI address:
         "kernel"   on another driver (the kernel's snd_hda_intel): support off
-        "parked"   on no driver, and a park file is there: support off, parked
+        "parked"   on no driver, and a park file is there (the AE-7 only)
         "unbound"  on no driver, no park file: enabling isn't finished
-        None       no AE-7, or this driver runs it
-    Words and commands: AE7_WAITING[state]."""
+        None       no such card, or this driver runs it
+    Words and commands: WAITING[key][state]. Kit 0.7.3; ae7_waiting() is
+    waiting("ae7")."""
+    if key not in WAITING:
+        raise ValueError(f"no opt-in for {key!r} (known: {sorted(WAITING)})")
     root = ROOT if root is None else root
     devices = os.path.join(root, "sys", "bus", "pci", "devices")
     try:
@@ -576,17 +630,23 @@ def ae7_waiting(root=None):
         d = os.path.join(devices, e)
         ids = tuple(_hex(_read(os.path.join(d, f))) for f in
                     ("vendor", "device", "subsystem_vendor", "subsystem_device"))
-        if ids != AE7_PCI:
+        if not _pci_match(ids, _WAIT_PCI[key]):
             continue
         drv = _pci_driver(d)
         if drv == DRIVER:
             continue
         if drv:
             return "kernel"
-        if any(os.path.exists(os.path.join(root, f)) for f in AE7_PARK_FILES):
+        if any(os.path.exists(os.path.join(root, f)) for f in _PARK_FILES[key]):
             return "parked"
         return "unbound"
     return None
+
+
+def ae7_waiting(root=None):
+    """An AE-7 the driver doesn't run: waiting("ae7"). Words and commands:
+    AE7_WAITING[state]."""
+    return waiting("ae7", root)
 
 
 def model_for_props(props):

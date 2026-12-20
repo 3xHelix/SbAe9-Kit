@@ -205,9 +205,9 @@ class Controls(unittest.TestCase):
 
     def test_channel_0_as_the_real_get(self):
         f = ca0132.FakeCa0132Mixer("sbz")
-        self.assertEqual(f.get("Capture Volume"), 90)
+        self.assertEqual(f.get("Capture Volume"), 99)      # Capture starts at the top
         self.assertIs(f.get("Capture Switch"), True)
-        self.assertEqual(f.get_all("Capture Volume"), [90, 90])
+        self.assertEqual(f.get_all("What U Hear Capture Volume"), [90, 90])
         self.assertEqual(f.get_all("LFE Playback Volume"), [90])
         f.set("Front Playback Volume", 40)                 # every channel, as the real set()
         self.assertEqual(f.get_all("Front Playback Volume"), [40, 40])
@@ -230,6 +230,32 @@ class Controls(unittest.TestCase):
         f.lose_card()
         with self.assertRaises(alsa.CardLost):
             f.set("Input Source", 2)
+
+
+class RealAe5(unittest.TestCase):
+    """What a real AE-5 Plus on the kernel's driver showed (kit 0.7.3)."""
+
+    def test_amps_jacks_and_iec958(self):
+        specs = {(c["name"], c.get("index", 0)): c for c in ca0132.controls("ae5", led_strip=False)}
+        vol = specs[("Master Playback Volume", 0)]
+        self.assertEqual((vol["max"], vol["value"]), (99, 90))
+        jacks = [k for k in specs if k[0].endswith(" Jack")]
+        self.assertEqual(len(jacks), 9)
+        self.assertIn(("SPDIF Phantom Jack", 1), jacks)
+        hp = specs[("Headphone Jack", 0)]
+        self.assertEqual((hp["iface"], hp["writable"]), (alsa.IFACE_CARD, False))
+        self.assertEqual(specs[("IEC958 Playback Default", 0)]["value"][:4], [4, 0, 0, 0])
+        self.assertFalse(specs[("IEC958 Playback Switch", 0)]["value"])
+        self.assertFalse(specs[("HP/Speaker Auto Detect Playback Switch", 0)]["value"])
+        self.assertEqual(len(ca0132.controls("ae5", led_strip=False)), 74)   # the real card's, less 2 softvols
+
+    def test_other_cards_have_no_jacks_yet(self):
+        self.assertFalse([c for c in ca0132.controls("sbz") if c["name"].endswith(" Jack")])
+        self.assertTrue(ca0132.controls("sbz")[12]["value"])   # HP auto detect: unknown, on
+
+    def test_the_jacks_are_read_only(self):
+        f = ca0132.FakeCa0132Mixer("ae5", led_strip=False)
+        self.assertIs(f.get("Headphone Jack"), True)
 
 
 class PipeWireNodes(unittest.TestCase):

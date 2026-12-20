@@ -343,17 +343,20 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(ae9.find_cards(), [])
         (c,) = ae9.find_cards(supported_only=False)
         self.assertEqual((c.short, c.model.supported), ("AE-5", False))
-        self.assertTrue(c.model.provisional and c.has("lighting"))
+        self.assertTrue(c.model.provisional and not c.has("lighting"))   # driver 0.15.0
         self.assertFalse(c.has("dsd"))
+        self.assertEqual(c.name, "Sound BlasterX AE-5")
         self.assertEqual(c.model.pci_devices, (0x0012,))
         self.assertEqual(ae9.MODELS["ae9"].pci_devices, (0x0010, 0x0012))
 
     def test_model_wording(self):
         ae9_, ae7, ae5 = (ae9.MODELS[k] for k in ("ae9", "ae7", "ae5"))
-        self.assertEqual([m.has("lighting") for m in (ae9_, ae7, ae5)], [False, False, True])
-        self.assertEqual([m.has("encoder") for m in (ae9_, ae7, ae5)], [True, False, False])
-        self.assertEqual([m.has("input_select") for m in (ae9_, ae7, ae5)], [False, True, True])
-        self.assertTrue(ae9_.has("aux_in") and ae5.has("front_mic") and not ae7.has("front_mic"))
+        self.assertEqual([m.has("lighting") for m in (ae9_, ae7, ae5)], [False, False, False])
+        self.assertEqual([m.has("encoder") for m in (ae9_, ae7, ae5)], [True, False, True])
+        self.assertEqual([m.has("input_select") for m in (ae9_, ae7, ae5)], [False, True, False])
+        self.assertTrue(ae9_.has("aux_in") and not ae5.has("front_mic") and not ae7.has("front_mic"))
+        self.assertEqual([m.features.get("speaker_codes") for m in (ae9_, ae7, ae5)], ["ae9", None, "ae9"])
+        self.assertTrue(ae9.CA0132_MODELS["ae5"].has("lighting"))   # the kernel's driver has it
         self.assertEqual(len(ae7.features["dac_filter_names"]), ae7.features["dac_filters"])
         self.assertEqual(ae7.features["hp_gain_names"][1], "Normal (32 - 149 ohm)")
         self.assertEqual(ae5.features["optical_out_max"], 96000)

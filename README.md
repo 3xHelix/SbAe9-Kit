@@ -57,13 +57,13 @@ that app's tests, so changes to the kit always start here.
 | Module | What it does |
 |---|---|
 | `ae9` | Read-only card facts: which PipeWire nodes are the card, the mic, optical in and What U Hear, driver version and options, what its PCMs are open at, and whether `ae9-reload` is reloading the driver |
-| `boards` | Which cards are ours, bound to the AE driver (AE-9, AE-7; AE-5 reserved): detection, models, naming and wording-level features. On request (`find_cards(drivers=("ae", "ca0132"))`), also the cards the kernel's own ca0132 driver runs: Sound Blaster Z, ZxR, Recon3D, Recon3Di, AE-5 and AE-7. Apps use it through `ae9` |
+| `boards` | Which cards are ours, bound to the AE driver (AE-9, AE-7; AE-5 / AE-5 Plus reserved until driver 0.15.0): detection, models, naming and wording-level features. On request (`find_cards(drivers=("ae", "ca0132"))`), also the cards the kernel's own ca0132 driver runs: Sound Blaster Z, ZxR, Recon3D, Recon3Di, AE-5 and AE-7. Apps use it through `ae9` |
 | `mixer` | ALSA mixer controls via ctypes, read **and write**. Control apps only |
 | `palettes` | The four palettes, the shared warning red, the level-meter colours |
 | `glass` | See-through backgrounds on any palette, with KDE's blur behind |
 | `desktop` | UI scale, the XWayland choice (scaled UI or Glass), the window's X11 name for docks, relaunching, the app icon |
 | `frame` | The frameless window's title bar (drag, double-click) and edge grips |
-| `testing` | The fake AE-9, from snapshots of a real card (the whole card as the driver has it today by default, `testing.DRIVER_VERSION`; driver 0.6.8 with `live=False` / `fixture=FIXTURE`): a fake PipeWire graph (states, links, What U Hear, silent restarts, the card dropping out), fake `pw-link` and `pw-record`, fake sysfs and `/proc/asound` trees for card detection, and a fake `ae9-reload` notice. `testing.mixer` is the fake ALSA mixer, with the driver's Direct Mode / SBX rule; `testing.ca0132` is the ca0132 cards' controls, built from the kernel source. Tests only |
+| `testing` | The fake AE-9, from snapshots of a real card (the whole card as the driver has it today by default, `testing.DRIVER_VERSION`; driver 0.6.8 with `live=False` / `fixture=FIXTURE`): a fake PipeWire graph (states, links, What U Hear, silent restarts, the card dropping out), fake `pw-link` and `pw-record`, fake sysfs and `/proc/asound` trees for card detection, and a fake `ae9-reload` notice. `testing.mixer` is the fake ALSA mixer, with the driver's Direct Mode / SBX rule; `testing.ca0132` is the ca0132 cards' controls, built from the kernel source and checked against a real AE-5 Plus; `testing.ae5` is the AE-5 on our driver, from a real AE-5 Plus. Tests only |
 | `vendor` | The check that an app's copy matches its MANIFEST |
 
 Nothing in the kit keeps state. The apps keep their own settings and pass
@@ -88,8 +88,10 @@ show and how to word them.
 ## Tools
 
 - `tools/sync_kit.py` copies the kit into the apps (see above).
-- `tools/snapshot_card.py OUT_DIR` snapshots the real card (read-only) to
-  refresh the fake one's fixtures. Review the diff before copying them in.
+- `tools/snapshot_card.py [--card ID] OUT_DIR` snapshots the real card
+  (read-only, no root) to refresh the fake one's fixtures: the AE-9, or
+  another card by its ALSA id (`AE5`, `AE7`, `Creative` for one on ca0132).
+  Review the diff before copying them in.
 - `tools/make_icons.py` cuts an app's icon PNGs, 16 to 512 px, from square
   artwork.
 
