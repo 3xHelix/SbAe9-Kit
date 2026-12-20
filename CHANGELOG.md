@@ -2,6 +2,18 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.4 (2026-12-20)
+
+The AE-5's PipeWire nodes carry their formats. Asked for by SBC.
+
+- `testing.ae5.pw_objects()` (profile set): each node has the AE-9 node's
+  params (EnumFormat, PortConfig, Props, ...) with the AE-5's rates: Analog
+  Out 44.1-384 kHz, Optical Out 44.1-96, Mic In 44.1-96, What U Hear
+  44.1-48 (SPA ranges; the driver's exact lists are the model's rate
+  features). An app's channel sliders and mic rates now have something to read.
+- `FakePipeWire.add_card_objects()` keeps a node's params; it dropped them.
+  `card_present()` (the AE-9) is unchanged: its nodes still have none.
+
 ## 0.7.3 (2026-12-20)
 
 The AE-5 / AE-5 Plus on our driver, and the ca0132 fakes checked against a

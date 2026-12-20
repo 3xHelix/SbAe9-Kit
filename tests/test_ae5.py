@@ -102,6 +102,24 @@ class PipeWire(unittest.TestCase):
             self.assertNotIn("AE-9", " ".join(str(v) for v in p.values()))
             self.assertTrue(ae9.is_our_card(p))
 
+    def test_formats_and_rates(self):
+        nodes = {o["info"]["props"]["node.name"]: o["info"] for o in ae5.pw_objects()
+                 if o["type"] == "PipeWire:Interface:Node"}
+        rates = {n: i["params"]["EnumFormat"][0]["rate"] for n, i in nodes.items()}
+        self.assertEqual((rates[ae5.SINK]["min"], rates[ae5.SINK]["max"]), (44100, 384000))
+        self.assertEqual(rates[ae5.OPTICAL_OUT]["max"], 96000)
+        self.assertEqual((rates[ae5.MIC]["min"], rates[ae5.MIC]["max"]), (44100, 96000))
+        self.assertEqual(rates[ae5.WHAT_U_HEAR]["max"], 48000)
+        f = boards.MODELS["ae5"].features            # the model's lists fit the ranges
+        mic = rates[ae5.MIC]
+        self.assertEqual([r for r in f["mic_rates"] if mic["min"] <= r <= mic["max"]], list(f["mic_rates"]))
+        for i in nodes.values():
+            self.assertEqual(i["params"]["EnumFormat"][0]["position"], ["FL", "FR"])
+            self.assertIn("Props", i["params"])
+        # the template is untouched
+        again = ae5.pw_objects()
+        self.assertEqual(again[1]["info"]["params"]["EnumFormat"][0]["rate"]["max"], 384000)
+
     def test_fallback_is_the_real_pair(self):
         objs = ae5.pw_objects(profile=False)
         names = [o["info"]["props"].get("node.name") for o in objs]
@@ -112,6 +130,8 @@ class PipeWire(unittest.TestCase):
         ids = pw.add_card_objects(ae5.pw_objects())
         self.assertEqual(len(ids), 4)
         self.assertEqual(len(pw.ports(ids[ae5.SINK])), 4)          # playback + monitor
+        mic = pw.objects[ids[ae5.MIC]]["info"]["params"]["EnumFormat"][0]   # params kept (0.7.4)
+        self.assertEqual(mic["rate"]["max"], 96000)
 
 
 class Waiting(unittest.TestCase):

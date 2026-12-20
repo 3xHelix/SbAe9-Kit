@@ -22,8 +22,10 @@ so FakeAe5Mixer keeps FakeMixer's driver rules.
 pw_objects() gives the nodes the profile set (creative-ae5.conf, driver
 0.15.0) makes: Analog Out (hw:AE5,0), Optical Out (4), the rear Mic In (0)
 and What U Hear (2). Built from the AE-9's real nodes with the AE-5's names
-and devices: no AE-5 had the profile set installed yet, so node
-descriptions are a guess; pw_objects(profile=False) is the real fallback.
+and devices, and the AE-9 nodes' params (formats, channel map, volumes)
+with the AE-5's rates (kit 0.7.4): no AE-5 had the profile set installed
+yet, so node descriptions are a guess; pw_objects(profile=False) is the real
+fallback.
 """
 
 import json
@@ -39,12 +41,14 @@ BUILD = "ae5-port 6999f7d"     # the driver build the fixtures come from (versio
 NAME, PLUS_NAME = "Sound BlasterX AE-5", "Sound BlasterX AE-5 Plus"
 
 # the profile set's nodes: (AE-9 template node's profile name and media class,
-# the AE-5's profile name, PCM device, description, ACP profile device)
+# the AE-5's profile name, PCM device, description, ACP profile device, the
+# rates its EnumFormat offers (min, max: SPA's range; the driver's own lists
+# are boards.MODELS["ae5"]'s dsp/direct_rates, mic_rates, whu_rates))
 _PROFILE_NODES = (
-    ("analog-stereo", "Audio/Sink", "analog-stereo", 0, "AE-5 Analog Out", 0),
-    ("optical_out", "Audio/Sink", "optical_out", 4, "AE-5 Optical Out", 1),
-    ("analog-stereo", "Audio/Source", "analog-stereo", 0, "AE-5 Mic In", 2),
-    ("what_u_hear", "Audio/Source", "what_u_hear", 2, "AE-5 What U Hear", 3),
+    ("analog-stereo", "Audio/Sink", "analog-stereo", 0, "AE-5 Analog Out", 0, (44100, 384000)),
+    ("optical_out", "Audio/Sink", "optical_out", 4, "AE-5 Optical Out", 1, (44100, 96000)),
+    ("analog-stereo", "Audio/Source", "analog-stereo", 0, "AE-5 Mic In", 2, (44100, 96000)),
+    ("what_u_hear", "Audio/Source", "what_u_hear", 2, "AE-5 What U Hear", 3, (44100, 48000)),
 )
 SINK = "alsa_output.pci-0000_05_00.0.analog-stereo"            # hw:AE5,0
 OPTICAL_OUT = "alsa_output.pci-0000_05_00.0.optical_out"       # hw:AE5,4
@@ -118,7 +122,7 @@ def pw_objects(profile=True, index=0, pci="0000_05_00.0", plus=True):
             p = (o.get("info") or {}).get("props") or {}
             if o["type"] == "PipeWire:Interface:Node":
                 template[(p.get("device.profile.name"), p.get("media.class"))] = o
-    for prof9, cls, prof, dev, desc, acp in _PROFILE_NODES:
+    for prof9, cls, prof, dev, desc, acp, (lo, hi) in _PROFILE_NODES:
         src = template[(prof9, cls)]
         props = {k: _swap(v, pci, plus) for k, v in src["info"]["props"].items()}
         props.update({
@@ -128,7 +132,13 @@ def pw_objects(profile=True, index=0, pci="0000_05_00.0", plus=True):
             "object.path": f"alsa:acp:AE5:{acp}:{'playback' if cls == 'Audio/Sink' else 'capture'}",
         })
         _card_numbers(props, index)
-        out.append({"id": src["id"], "type": src["type"], "info": {"props": props}})
+        # the template's params (formats, channel map, volumes: kit 0.7.4),
+        # with the AE-5's rates
+        params = json.loads(json.dumps(src["info"].get("params") or {}))
+        for f in params.get("EnumFormat", []):
+            f["rate"] = {"default": 48000, "min": lo, "max": hi}
+        out.append({"id": src["id"], "type": src["type"],
+                    "info": {"props": props, "params": params}})
     return out
 
 
