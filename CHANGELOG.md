@@ -2,6 +2,20 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.6 (2026-12-20)
+
+The AE-5 / AE-5 Plus is supported, and each card is named as itself. Asked
+for by Joe (both apps name the card they find) and AudioMon.
+
+- `boards.MODELS["ae5"]` is supported (still provisional): `find_cards()`,
+  `current()` and `model_for_props()` now return an AE-5 on our driver.
+  Only a driver that runs the AE-5 (0.15.0, opt-in `ae5=1`; rc1 today)
+  binds it, so with older drivers nothing changes.
+- `Card.short` follows the PCI subsystem as `Card.name` does: "AE-5 Plus"
+  on 0x0191, "AE-5" on 0x0051 (feature word `shorts`), on either driver.
+  The model's key and node prefix stay shared ("ae5"). Apps should show
+  `card.name` / `card.short`, not the model's.
+
 ## 0.7.5 (2026-12-20)
 
 The AE-5's fake from driver 0.15.0-rc1, with its real PipeWire nodes.

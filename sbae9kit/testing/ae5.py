@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The AE-5 / AE-5 Plus on our driver, for tests (kit 0.7.3; 0.7.5: rc1).
 
-The driver runs the AE-5 from 0.15.0, opt-in (ae5=1); until it's released
-boards.MODELS["ae5"] is reserved (supported=False): find it with
-find_cards(supported_only=False). Snapshots of an AE-5 Plus on driver
+The driver runs the AE-5 from 0.15.0, opt-in (ae5=1); boards.MODELS["ae5"]
+is supported (kit 0.7.6) and provisional. Show the card's own name:
+Card.name / Card.short ("Sound BlasterX AE-5 Plus" / "AE-5 Plus" on an AE-5
+Plus). Snapshots of an AE-5 Plus on driver
 0.15.0-rc1 (e00ad74, 2026-12-20; tools/snapshot_card.py --card AE5):
 
     fixtures/ae5_controls.json    CONTROLS: all 76 mixer controls, idle, DSP

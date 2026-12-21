@@ -122,7 +122,7 @@ AE7_CARD = ("AE7", "Sound Blaster AE-7", "Creative Labs Sound Blaster AE-7 at 0x
             (0x1102, 0x0081), "snd-hda-codec-creative-ae9", ("0p", "0c", "2c", "4p"))   # driver 0.14: optical out
 AE7_INTREE = ("Generic", "HD-Audio Generic", "HD-Audio Generic at 0xfc004000 irq 45",
               (0x1102, 0x0081), "snd_hda_intel", ("0p", "0c"))   # an AE-7 on the in-tree driver
-# The AE-5 on our driver (0.15.0, unreleased: reserved until then), as the
+# The AE-5 on our driver (0.15.0; supported from kit 0.7.6), as the
 # ae5-port build names it; one model, the name by subsystem (testing.ae5)
 AE5_CARD = ("AE5", "Sound BlasterX AE-5", "Creative Labs Sound BlasterX AE-5 at 0xfc504000 irq 44",
             (0x1102, 0x0051), "snd-hda-codec-creative-ae9", ("0p", "0c", "2c", "4p"))

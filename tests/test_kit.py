@@ -338,11 +338,10 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(ae9.find_cards(card_model={0: "Sound Blaster AE-7"})[0].source, "card_model")
         self.assertEqual(ae9.identify("AE9", "Sound Blaster AE-7", 0x0081), (ae9.MODELS["ae9"], "card_id"))
 
-    def test_the_ae5_is_reserved(self):
-        self.tree(self.t.AE5_CARD)
-        self.assertEqual(ae9.find_cards(), [])
-        (c,) = ae9.find_cards(supported_only=False)
-        self.assertEqual((c.short, c.model.supported), ("AE-5", False))
+    def test_the_ae5_is_supported(self):
+        self.tree(self.t.AE5_CARD)                 # kit 0.7.6 (driver 0.15.0)
+        (c,) = ae9.find_cards()
+        self.assertEqual((c.short, c.model.supported), ("AE-5", True))
         self.assertTrue(c.model.provisional and not c.has("lighting"))   # driver 0.15.0
         self.assertFalse(c.has("dsd"))
         self.assertEqual(c.name, "Sound BlasterX AE-5")

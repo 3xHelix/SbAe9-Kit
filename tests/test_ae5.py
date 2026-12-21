@@ -14,9 +14,9 @@ from sbae9kit.testing.pipewire import FakePipeWire
 
 class Model(unittest.TestCase):
 
-    def test_reserved_until_the_driver_ships_it(self):
-        m = boards.MODELS["ae5"]
-        self.assertEqual((m.card_id, m.supported, m.provisional, m.driver), ("AE5", False, True, "ae"))
+    def test_supported_and_provisional(self):
+        m = boards.MODELS["ae5"]                      # kit 0.7.6: supported (driver 0.15.0)
+        self.assertEqual((m.card_id, m.supported, m.provisional, m.driver), ("AE5", True, True, "ae"))
         self.assertEqual(m.subsys, (0x0051, 0x0191))
 
     def test_features_from_the_driver(self):
@@ -32,13 +32,17 @@ class Model(unittest.TestCase):
 
     def test_the_plus_by_subsystem(self):
         m = boards.MODELS["ae5"]
-        self.assertEqual(boards.Card(0, "AE5", m, subsystem=0x0191).name, ae5.PLUS_NAME)
-        self.assertEqual(boards.Card(0, "AE5", m, subsystem=0x0051).name, ae5.NAME)
-        self.assertEqual(boards.Card(0, "AE5", m).name, m.name)
+        plus, plain = (boards.Card(0, "AE5", m, subsystem=s) for s in (0x0191, 0x0051))
+        self.assertEqual((plus.name, plus.short), (ae5.PLUS_NAME, "AE-5 Plus"))
+        self.assertEqual((plain.name, plain.short), (ae5.NAME, "AE-5"))
+        self.assertEqual((plus.key, plus.model.node_prefix), ("ae5", "ae5"))   # shared
+        self.assertEqual((boards.Card(0, "AE5", m).name, boards.Card(0, "AE5", m).short),
+                         (m.name, m.short))
+        self.assertEqual(boards.Card(0, "AE9", boards.MODELS["ae9"], subsystem=0x0071).short, "AE-9")
         self.assertEqual(boards.Card(0, "AE9", boards.MODELS["ae9"], subsystem=0x0071).name,
                          "Sound Blaster AE-9")
         c = boards.Card(0, "Creative", boards.CA0132_MODELS["ae5"], subsystem=0x0191)
-        self.assertEqual(c.name, ae5.PLUS_NAME)
+        self.assertEqual((c.name, c.short), (ae5.PLUS_NAME, "AE-5 Plus"))
 
     def test_found_on_our_driver(self):
         root = tempfile.mkdtemp(prefix="kit-ae5-")
@@ -46,9 +50,9 @@ class Model(unittest.TestCase):
         old = boards.ROOT
         self.addCleanup(lambda: (setattr(boards, "ROOT", old), boards.refresh()))
         testing.fake_sound_tree(root, (testing.AE5_PLUS_CARD,))
-        self.assertEqual(boards.find_cards(), [])
-        (c,) = boards.find_cards(supported_only=False)
-        self.assertEqual((c.key, c.id, c.name), ("ae5", "AE5", ae5.PLUS_NAME))
+        (c,) = boards.find_cards()
+        self.assertEqual((c.key, c.id, c.name, c.short), ("ae5", "AE5", ae5.PLUS_NAME, "AE-5 Plus"))
+        self.assertEqual(boards.current(), c)
         (c,) = boards.find_cards(supported_only=False,
                                  card_model={0: ae5.controls()[-1]["items"][0]})
         self.assertEqual((c.key, c.source), ("ae5", "card_model"))
