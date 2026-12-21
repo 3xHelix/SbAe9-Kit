@@ -145,7 +145,7 @@
   "items": [],
   "writable": true,
   "inactive": false,
-  "value": 133
+  "value": 104
  },
  {
   "name": "Master Playback Switch",
@@ -310,7 +310,7 @@
   "items": [],
   "writable": true,
   "inactive": false,
-  "value": 99
+  "value": 62
  },
  {
   "name": "Headphone Virtualization Switch",

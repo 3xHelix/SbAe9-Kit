@@ -2,6 +2,23 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.5 (2026-12-20)
+
+The AE-5's fake from driver 0.15.0-rc1, with its real PipeWire nodes.
+Snapshots from SBAE9.
+
+- `testing.ae5.pw_objects()` gives the real profile-set nodes of an AE-5
+  Plus on 0.15.0-rc1 (`fixtures/pw_ae5_live.json`, `ae5.LIVE`): the same
+  names and descriptions as before, with the real params. Their rates differ
+  from 0.7.4's guess: Analog Out is 44.1-96 kHz in PipeWire (Direct Mode's
+  higher rates aren't in its range), and Mic In 16-96. `plus=False` names the
+  plain AE-5; `index` and `pci` renumber the card.
+- `ae5_controls.json` and `ae5_card.json` from rc1: the same 76 controls
+  (only the card's state differed); the version reads "0.15.0-rc1", which
+  `version_tuple()` takes as 0.15.0.
+- The AE-9's live fixtures stay on the released 0.14.1: rc1 has the same
+  controls, so they'll be re-snapshotted on the released 0.15.0.
+
 ## 0.7.4 (2026-12-20)
 
 The AE-5's PipeWire nodes carry their formats. Asked for by SBC.

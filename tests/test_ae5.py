@@ -106,9 +106,10 @@ class PipeWire(unittest.TestCase):
         nodes = {o["info"]["props"]["node.name"]: o["info"] for o in ae5.pw_objects()
                  if o["type"] == "PipeWire:Interface:Node"}
         rates = {n: i["params"]["EnumFormat"][0]["rate"] for n, i in nodes.items()}
-        self.assertEqual((rates[ae5.SINK]["min"], rates[ae5.SINK]["max"]), (44100, 384000))
+        # the real rc1 nodes' ranges (kit 0.7.5; 0.7.4 guessed 384 kHz / 44.1 kHz)
+        self.assertEqual((rates[ae5.SINK]["min"], rates[ae5.SINK]["max"]), (44100, 96000))
         self.assertEqual(rates[ae5.OPTICAL_OUT]["max"], 96000)
-        self.assertEqual((rates[ae5.MIC]["min"], rates[ae5.MIC]["max"]), (44100, 96000))
+        self.assertEqual((rates[ae5.MIC]["min"], rates[ae5.MIC]["max"]), (16000, 96000))
         self.assertEqual(rates[ae5.WHAT_U_HEAR]["max"], 48000)
         f = boards.MODELS["ae5"].features            # the model's lists fit the ranges
         mic = rates[ae5.MIC]
@@ -116,9 +117,21 @@ class PipeWire(unittest.TestCase):
         for i in nodes.values():
             self.assertEqual(i["params"]["EnumFormat"][0]["position"], ["FL", "FR"])
             self.assertIn("Props", i["params"])
-        # the template is untouched
+        # copies: changing one doesn't touch the next
+        nodes[ae5.SINK]["params"]["EnumFormat"][0]["rate"]["max"] = 1
         again = ae5.pw_objects()
-        self.assertEqual(again[1]["info"]["params"]["EnumFormat"][0]["rate"]["max"], 384000)
+        self.assertEqual(again[1]["info"]["params"]["EnumFormat"][0]["rate"]["max"], 96000)
+
+    def test_real_descriptions_and_plain_ae5(self):
+        props = [o["info"]["props"] for o in ae5.pw_objects(plus=False, index=2, pci="0000_0a_00.0")]
+        self.assertEqual([p.get("node.description") for p in props[1:]],
+                         ["AE-5 Analog Out", "AE-5 Optical Out", "AE-5 Mic In", "AE-5 What U Hear"])
+        self.assertEqual(props[1]["node.name"], "alsa_output.pci-0000_0a_00.0.analog-stereo")
+        self.assertEqual((props[1]["alsa.card_name"], props[2]["api.alsa.path"]),
+                         (ae5.NAME, "hw:2,4"))
+        self.assertEqual(ae5.card_info()["version"], "0.15.0-rc1")
+        from sbae9kit import ae9
+        self.assertEqual(ae9.version_tuple(ae5.card_info()["version"])[:3], (0, 15, 0))
 
     def test_fallback_is_the_real_pair(self):
         objs = ae5.pw_objects(profile=False)

@@ -2,8 +2,8 @@
  "card_id": "AE5",
  "driver": "snd-hda-codec-creative-ae9",
  "longname": "Creative Labs Sound BlasterX AE-5 Plus at 0xfc504000 irq 44",
- "version": "0.14.1",
- "srcversion": "EDE92A9BCE785E6F5B51FB7",
+ "version": "0.15.0-rc1",
+ "srcversion": "0644B9DF954214BEFEFEC64",
  "params": {
   "acm_heartbeat_ms": "500",
   "ae5": "1",
@@ -32,7 +32,7 @@
  },
  "pcms": {
   "pcm0c": {
-   "card": "0",
+   "card": "3",
    "device": "0",
    "subdevice": "0",
    "stream": "CAPTURE",
@@ -45,7 +45,7 @@
    "subdevices_avail": "1"
   },
   "pcm0p": {
-   "card": "0",
+   "card": "3",
    "device": "0",
    "subdevice": "0",
    "stream": "PLAYBACK",
@@ -58,7 +58,7 @@
    "subdevices_avail": "1"
   },
   "pcm2c": {
-   "card": "0",
+   "card": "3",
    "device": "2",
    "subdevice": "0",
    "stream": "CAPTURE",
@@ -71,7 +71,7 @@
    "subdevices_avail": "1"
   },
   "pcm4p": {
-   "card": "0",
+   "card": "3",
    "device": "4",
    "subdevice": "0",
    "stream": "PLAYBACK",
@@ -84,5 +84,5 @@
    "subdevices_avail": "1"
   }
  },
- "build": "ae5-port 6999f7d (unreleased; ko sha256 5a7917c5c51aa9e7...)"
+ "build": "0.15.0-rc1 (e00ad74, unreleased)"
 }
