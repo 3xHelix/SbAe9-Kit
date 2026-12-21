@@ -140,6 +140,29 @@ class FakeMixerTest(unittest.TestCase):
         self.assertFalse(self.m.has("Optical Out Playback Switch"))
 
 
+class EnumRefusal(unittest.TestCase):
+    """Driver 0.14.2: every enum refuses an item past its list (kit 0.8.1)."""
+
+    def test_past_the_items_is_einval(self):
+        f = FakeMixer()
+        for name in ("EQ Preset", "Speaker Config", "Headphone Profile", "FX Smart Volume Mode",
+                     "DAC Filter"):
+            before = f.get(name)
+            n = len(f.controls[name].items)
+            with self.assertRaises(alsa.AlsaError) as e:
+                f.set(name, n)
+            self.assertEqual(e.exception.errno, errno.EINVAL)
+            self.assertEqual(f.get(name), before)            # nothing changed
+            self.assertEqual(f.writes[-1], (name, n))        # the write was tried
+        with self.assertRaises(alsa.AlsaError):
+            f.set("EQ Preset", -1)
+        f.set("EQ Preset", len(f.controls["EQ Preset"].items) - 1)   # the last one is fine
+
+    def test_a_name_not_in_the_list(self):
+        with self.assertRaises(ValueError):
+            FakeMixer().set("Speaker Config", "7.1")
+
+
 class FakeEvents(unittest.TestCase):
 
     def test_unread_events_never_block(self):

@@ -359,6 +359,10 @@ class BoardsTest(unittest.TestCase):
         self.assertEqual(len(ae7.features["dac_filter_names"]), ae7.features["dac_filters"])
         self.assertEqual(ae7.features["hp_gain_names"][1], "Normal (32 - 149 ohm)")
         self.assertEqual(ae5.features["optical_out_max"], 96000)
+        # driver 0.14.2: the AE-7's DSD is opt-in (kit 0.8.1)
+        self.assertFalse(ae7.has("dsd"))
+        self.assertEqual(ae7.features["dsd_option"], "ae7_dsd")
+        self.assertIsNone(ae9_.features.get("dsd_option"))
         # the AE-7 by driver 0.14: no DSD or encoder; Speaker Setup, optical out; its own rates
         self.assertFalse(ae7.has("dsd") or ae7.has("encoder"))
         self.assertTrue(ae7.has("speaker_setup") and ae7.features["optical_out_max"] == 96000)

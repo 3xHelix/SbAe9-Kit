@@ -2,6 +2,24 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.8.1 (2026-12-21)
+
+Driver 0.14.2 (tagged 2026-12-20; pairs with SBC v0.30.0 and AudioMon
+v0.5.4). From SBAE9's brief.
+
+- `testing.FakeMixer.set()` on an enum with an item past its list raises
+  `AlsaError(EINVAL)` and changes nothing, as every enum on driver 0.14.2
+  does (and most did before: the fake stored any index). `.writes` still
+  logs the try. The ca0132 fake keeps that driver's way: the write is
+  ignored, no error.
+- `boards.MODELS["ae7"]`: DSD is released opt-in on 0.14.2. `dsd` stays
+  False (off by default); the new feature word `dsd_option` names the
+  module option, "ae7_dsd": with it on, hw:AE7,0 also offers DSD_U32_BE,
+  2 ch, 88.2 kHz, with Direct Mode on only. SBC v0.30.0 has a switch for it.
+- Driver Health stays 9 values on 0.14.2 and 0.15.0 (mic-watch isn't in
+  either). The live fixtures stay as they are until the AE-9 is snapshotted
+  on 0.14.2.
+
 ## 0.8.0 (2026-12-20)
 
 The update checker moves into the kit from SBC, so AudioMon can use it too.
