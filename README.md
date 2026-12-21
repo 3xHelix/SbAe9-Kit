@@ -63,6 +63,7 @@ that app's tests, so changes to the kit always start here.
 | `glass` | See-through backgrounds on any palette, with KDE's blur behind |
 | `desktop` | UI scale, the XWayland choice (scaled UI or Glass), the window's X11 name for docks, relaunching, the app icon |
 | `frame` | The frameless window's title bar (drag, double-click) and edge grips |
+| `updates` | The update checker: GitHub's latest stable release, a size-capped download checked by sha256 and the release key's signature (`ssh-keygen -Y verify`), a safe unpack and install. Each app passes an `UpdateConfig` (repo, app id, version, signers file); the Qt `Updater` checks daily only once the user said yes. The rest needs no Qt |
 | `testing` | The fake AE-9, from snapshots of a real card (the whole card as the driver has it today by default, `testing.DRIVER_VERSION`; driver 0.6.8 with `live=False` / `fixture=FIXTURE`): a fake PipeWire graph (states, links, What U Hear, silent restarts, the card dropping out), fake `pw-link` and `pw-record`, fake sysfs and `/proc/asound` trees for card detection, and a fake `ae9-reload` notice. `testing.mixer` is the fake ALSA mixer, with the driver's Direct Mode / SBX rule; `testing.ca0132` is the ca0132 cards' controls, built from the kernel source and checked against a real AE-5 Plus; `testing.ae5` is the AE-5 on our driver, from a real AE-5 Plus. Tests only |
 | `vendor` | The check that an app's copy matches its MANIFEST |
 

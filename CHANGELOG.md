@@ -2,6 +2,27 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.8.0 (2026-12-20)
+
+The update checker moves into the kit from SBC, so AudioMon can use it too.
+Asked for by SBC (planned since SBC 0.27.0).
+
+- `sbae9kit.updates`: SBC's check (GitHub's latest stable release, plain
+  x.y.z tags only), download caps, sha256 and `ssh-keygen -Y verify`
+  against the app's release_signers, safe unpack, version check, install.sh
+  run, `sweep()` and `install_kind()`, with the same behaviour and messages.
+- Everything app-specific is in an `UpdateConfig`: repo, app_id, the running
+  version and the package holding it, the signers file. The URLs, tarball
+  name, user agent, key namespace / signer, user install folder and cache
+  folder follow from them, and each can be overridden. The user agent stays
+  generic ("<App>-update-check"): nothing about the user goes out.
+- `Updater(config, settings, parent)`: the Qt checker (daily, only once the
+  user said yes; SBC's signals and settings keys). PySide6 loads only when
+  `Updater` is first used, so the rest works without Qt. ssh-keygen and
+  downloads stay injectable (`run=`, `get=`) for tests.
+- SBC can keep its `sbcommand.updates` names as a thin wrapper over this;
+  its update tests pass unchanged that way.
+
 ## 0.7.7 (2026-12-20)
 
 Bytes controls and dB scales. Asked for by SBC (the AE-5's Lighting page,
