@@ -2,6 +2,33 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.7.7 (2026-12-20)
+
+Bytes controls and dB scales. Asked for by SBC (the AE-5's Lighting page,
+dB readouts).
+
+- `mixer.Mixer.get_bytes(key)` / `set_bytes(key, data)`: a bytes control's
+  value, and a write of `data` from the first byte (the rest kept; more
+  than the control holds is a `ValueError`). For the ca0132 AE-5's "AE-5
+  LED Strip" (300 bytes: R, G, B per LED). `set()` on a bytes control
+  says to use `set_bytes()`.
+- `mixer.Mixer.db_scale(key)`: a `DbScale(min_db, step_db, mute)` from the
+  control's TLV (DB_SCALE, DB_MINMAX / _MUTE, inside a container), or
+  None (no TLV, or DB_RANGE / DB_LINEAR). `mixer.parse_db_tlv(words, cmin,
+  cmax)` is the parser.
+- `testing.FakeMixer`: `get_bytes`, `set_bytes` (logged in `.writes` as
+  `(name, bytes)`) and `db_scale` (from a spec's `"db": [min_db, step_db,
+  mute]`).
+- The fakes carry real dB scales: the ca0132 cards from a real AE-5 Plus
+  (amps and Capture -90 dB at 0 in 1 dB steps, so 90 is 0 dB; Master -99;
+  EQ bands -24; Wedge Angle's TLV gives degrees), and the AE-5 on our
+  driver (Master -90 dB in 0.5 dB steps, Capture -90 muting, EQ and
+  speaker levels -12).
+- `testing.ae5` loads the fake mixer (and so `sbae9kit.mixer`, libasound)
+  only for `FakeAe5Mixer` / `controls()`: a listen-only app's tests can use
+  `pw_objects()` and `card_info()` without it (AudioMon checks it never
+  loads the mixer).
+
 ## 0.7.6 (2026-12-20)
 
 The AE-5 / AE-5 Plus is supported, and each card is named as itself. Asked

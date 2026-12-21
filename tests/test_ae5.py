@@ -94,6 +94,18 @@ class Controls(unittest.TestCase):
 
 class PipeWire(unittest.TestCase):
 
+    def test_listen_only_apps_never_load_the_mixer(self):
+        # AudioMon uses pw_objects() and card_info() and must not load
+        # sbae9kit.mixer (libasound) (kit 0.7.7)
+        import subprocess
+        import sys
+        code = ("import sys; from sbae9kit.testing import ae5; ae5.pw_objects(); ae5.card_info(); "
+                "print(sorted(m for m in sys.modules if m.endswith('mixer')))")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
+                             text=True, timeout=30).stdout.strip()
+        self.assertEqual(out, "[]")
+
     def test_profile_nodes(self):
         objs = ae5.pw_objects(index=1)
         nodes = {o["info"]["props"]["node.name"]: o["info"]["props"] for o in objs

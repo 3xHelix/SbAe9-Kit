@@ -58,7 +58,7 @@ that app's tests, so changes to the kit always start here.
 |---|---|
 | `ae9` | Read-only card facts: which PipeWire nodes are the card, the mic, optical in and What U Hear, driver version and options, what its PCMs are open at, and whether `ae9-reload` is reloading the driver |
 | `boards` | Which cards are ours, bound to the AE driver (AE-9, AE-7, AE-5 / AE-5 Plus): detection, models, naming and wording-level features. On request (`find_cards(drivers=("ae", "ca0132"))`), also the cards the kernel's own ca0132 driver runs: Sound Blaster Z, ZxR, Recon3D, Recon3Di, AE-5 and AE-7. Apps use it through `ae9` |
-| `mixer` | ALSA mixer controls via ctypes, read **and write**. Control apps only |
+| `mixer` | ALSA mixer controls via ctypes, read **and write** (values, IEC958 and bytes controls, dB scales). Control apps only |
 | `palettes` | The four palettes, the shared warning red, the level-meter colours |
 | `glass` | See-through backgrounds on any palette, with KDE's blur behind |
 | `desktop` | UI scale, the XWayland choice (scaled UI or Glass), the window's X11 name for docks, relaunching, the app icon |
