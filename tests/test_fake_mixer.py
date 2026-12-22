@@ -266,12 +266,12 @@ class SameNames(unittest.TestCase):
 
     def test_the_live_card_has_both_channel_maps(self):
         m = FakeMixer(live=True)
-        self.assertEqual(len(m.by_numid), 76)   # the card on 0.14.1: 76 controls, 75 names
+        self.assertEqual(len(m.by_numid), 76)   # the card on 0.14.2: 76 controls, 75 names
         self.assertEqual(len(m.controls), 75)
         self.assertEqual([(c.device, c.count) for c in sorted(m.named(self.CM), key=lambda c: c.device)],
                          [(0, 6), (4, 2)])
         self.assertEqual(m.controls[self.CM].device, 0)   # a bare name means device 0, as in ALSA
-        self.assertEqual(m.get(self.CM), 3)
+        self.assertEqual(m.get(self.CM), 0)   # idle on 0.14.2 (test_each_keeps_its_own_value tells them apart)
         dev4 = next(c for c in m.named(self.CM) if c.device == 4)
         self.assertEqual(m.get(dev4), 0)
         self.assertEqual(m.get(dev4.numid), 0)

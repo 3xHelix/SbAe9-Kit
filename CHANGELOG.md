@@ -2,6 +2,23 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.8.2 (2026-12-21)
+
+The live AE-9 fake is re-snapshotted on the released driver 0.14.2 (Joe's
+AE-9, PipeWire running, card idle). `testing.DRIVER_VERSION` is "0.14.2".
+
+- Same 76 controls, types, ranges and items as 0.14.1; only the card's state
+  differs (SBX off with its FX inactive, Speaker Config 1, EQ off at flat,
+  Optical Out on). The real card lists the device-0 Playback Channel Map
+  first; it reads 0 while idle.
+- `ae9_controls_live.json` carries the card's dB scales (from amixer), so
+  `FakeMixer().db_scale()` answers as the card does: Master -127 dB in
+  0.5 dB steps, Capture -90 dB in 1 dB steps with mute, Mic Gain 0/10/20 dB,
+  EQ and Speaker Level -12 dB in 1 dB steps. Controls without a TLV give
+  None as before.
+- `ae9_card.json`: version 0.14.2, the new `ae7_dsd` parameter (N), and
+  spdif_out Y. `pw_ae9_live.json`: the card's PipeWire nodes on 0.14.2.
+
 ## 0.8.1 (2026-12-21)
 
 Driver 0.14.2 (tagged 2026-12-20; pairs with SBC v0.30.0 and AudioMon

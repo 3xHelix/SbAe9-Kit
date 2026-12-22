@@ -139,8 +139,18 @@ class Fakes(unittest.TestCase):
         self.assertEqual(f.db_scale("Capture Volume"), (-90.0, 1.0, True))
         self.assertEqual(f.db_scale("Speaker Level Sub Volume"), (-12.0, 1.0, False))
 
-    def test_no_db_by_default(self):
-        self.assertIsNone(FakeMixer().db_scale("Master Playback Volume"))
+    def test_ae9_live_card(self):              # kit 0.8.2: from amixer on driver 0.14.2
+        f = FakeMixer()
+        self.assertEqual(f.db_scale("Master Playback Volume"), (-127.0, 0.5, False))
+        self.assertEqual(f.db_scale("Mic Gain Capture Volume"), (0.0, 10.0, False))
+        self.assertEqual(f.db_scale("Capture Volume"), (-90.0, 1.0, True))
+        self.assertEqual(f.db_scale("EQ 1kHz Volume"), (-12.0, 1.0, False))
+        self.assertIsNone(f.db_scale("FX Bass Volume"))   # a percent, no TLV
+
+    def test_no_db_without_a_spec_entry(self):
+        spec = [{"name": "Master Playback Volume", "type": alsa.TYPE_INTEGER, "count": 1,
+                 "min": 0, "max": 254, "items": [], "value": 0}]
+        self.assertIsNone(FakeMixer(spec=spec).db_scale("Master Playback Volume"))
 
     def test_lost_card(self):
         f = ca0132.FakeCa0132Mixer("ae5")
