@@ -130,6 +130,16 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(seen, [{"User-agent": "SbAe9-SBC-update-check",
                                  "Accept": "application/vnd.github+json"}])
 
+    def test_network_errors_are_update_errors(self):   # kit 0.8.3
+        import http.client
+        for err in (http.client.IncompleteRead(b"x"), http.client.InvalidURL("bad"),
+                    ConnectionResetError("reset")):
+            def urlopen(req, timeout, err=err):
+                raise err
+            with mock.patch.object(updates.urllib.request, "urlopen", urlopen):
+                with self.assertRaises(updates.UpdateError):
+                    updates.getter(CFG)(CFG.latest_url, 100)
+
     def test_overrides(self):
         c = sbc_config(namespace="ns", signer="me", user_agent="ua", asset_prefix="X-",
                        user_install=os.path.join(_TMP, "inst"), app_root=os.path.join(_TMP, "r"))
@@ -296,6 +306,11 @@ class InstallTest(unittest.TestCase):
     def install(self, tar, sha=None, code=0, err="", sig_ok=True, r=None, cfg=None):
         return updates.install(r or release(cfg=cfg), cfg or CFG, get=self.fake_get(tar, sha),
                                run=self.fake_run(code, err=err, sig_ok=sig_ok), work_dir=self.work)
+
+    def test_refuses_an_older_or_the_same_release(self):   # kit 0.8.3
+        for v in ("0.26.1", RUNNING):
+            with self.assertRaises(updates.UpdateError):
+                self.install(tarball(version=v), r=release(version=v))
 
     def test_installs_a_matching_download(self):
         tar = tarball()

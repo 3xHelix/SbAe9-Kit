@@ -4,6 +4,7 @@ Mixer's get_bytes / set_bytes / db_scale against a stand-in libasound, and
 the fakes' (FakeMixer, ca0132, the AE-5 on our driver)."""
 
 import ctypes
+import errno
 import os
 import sys
 import unittest
@@ -59,9 +60,14 @@ class RealMixer(unittest.TestCase):
             "snd_ctl_elem_value_set_byte": lambda v, i, b: self.byte_writes.append((i, b)),
         }
 
+        self.tlv_sizes = []
+
         def tlv_read(h, id_, buf, size):
+            self.tlv_sizes.append(size)
             if tlv_err:
                 return tlv_err
+            if len(tlv or []) * 4 > size:
+                return -errno.ENOMEM            # as the kernel: the buffer is too small
             for i, w in enumerate(tlv or []):
                 buf[i] = w
             return 0
@@ -100,6 +106,12 @@ class RealMixer(unittest.TestCase):
     def test_db_scale(self):
         m = self.mixer(alsa.TYPE_INTEGER, 1, tlv=[1, 8, _u(-9900), 100])
         self.assertEqual(self.call(m, "db_scale", "X"), (-99.0, 1.0, False))
+
+    def test_long_tlv_gets_a_bigger_buffer(self):   # kit 0.8.3
+        tlv = [0, 4 * 72] + [99, 4 * 66] + [0] * 66 + [1, 8, _u(-9900), 100]
+        m = self.mixer(alsa.TYPE_INTEGER, 1, tlv=tlv)
+        self.assertEqual(self.call(m, "db_scale", "X"), (-99.0, 1.0, False))
+        self.assertEqual(self.tlv_sizes, [256, 4096])
 
     def test_no_tlv_is_none(self):
         m = self.mixer(alsa.TYPE_INTEGER, 1, tlv_err=-6)        # ENXIO: no TLV

@@ -54,6 +54,10 @@ def controls():
             spec = {"name": c.name, "type": c.type, "count": c.count, "min": c.min,
                     "max": c.max, "items": list(c.items), "writable": c.writable,
                     "inactive": c.inactive, "value": value}
+            if c.type == mixer.TYPE_INTEGER:   # its dB scale from the TLV (kit 0.8.3)
+                db = m.db_scale(c)
+                if db:
+                    spec["db"] = [db.min_db, db.step_db, db.mute]
             # what tells same-name controls apart, when it isn't the default
             for key, default in (("iface", mixer.IFACE_MIXER), ("device", 0), ("subdevice", 0), ("index", 0)):
                 if getattr(c, key) != default:

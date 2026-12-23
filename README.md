@@ -24,7 +24,9 @@ apps. Please report app problems in that app's repo.
   confuses them with the same boards on the kernel's own driver.
 - **AE-9 facts, read-only**: which PipeWire nodes belong to the card (by name,
   never by PCI address or card number), what its PCMs are open at, the driver
-  version, and whether `ae9-reload` is reloading the driver.
+  version, whether `ae-reload` (`ae9-reload` before driver 0.15.1) is
+  reloading the driver, and the driver's commands by whichever name is
+  installed.
 - **The mixer**: the driver's ALSA controls, read and write. Only Sound
   Blaster Command uses it. AudioMon is listen-only and never loads it.
 - **A fake AE-9 for tests**: a fake PipeWire graph and a fake ALSA mixer

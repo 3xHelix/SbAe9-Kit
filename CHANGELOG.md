@@ -2,6 +2,35 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.8.3 (2026-12-23)
+
+The driver's commands by whichever name is installed, ready for driver
+0.15.1, and fixes from a fresh review of 0.7.3 to 0.8.2.
+
+- Driver 0.15.1 renames its commands from ae9-<x> to ae-<x> (ae9-reload to
+  ae-reload, ae9-ae7-enable to ae-ae7-enable, ...); the old names stay as
+  links until 0.16.0 at the earliest. New in `boards` (and `ae9`):
+  - `driver_tool(name)`: the path of ae-<name>, else ae9-<name>, else None.
+  - `tool_name(name)`: the name to show users, the installed one (ae9-<name>
+    when neither is, which works on every driver to 0.15.x).
+  - `enable_command(key)`, `status_command(key)`: the AE-7 / AE-5 opt-in
+    lines by the installed name; `waiting_info(key, state)`: WAITING's
+    entry with that command.
+  - Unchanged: AE7_ENABLE, AE7_STATUS, AE5_ENABLE, AE5_STATUS keep the old
+    names, and the reload notice file stays `ae9-reload` (RELOAD_NOTICE).
+- `updates.install()` refuses a release that isn't newer than the running
+  version, on its own, not only through `available()`.
+- `updates.http_get` turns a cut-off answer (`http.client.HTTPException`)
+  and a bad URL (`ValueError`) into UpdateError, as it did network errors.
+- `Mixer.db_scale()` retries with a 4 KiB buffer when a control's TLV
+  doesn't fit 256 bytes (it gave None).
+- `tools/snapshot_card.py` saves each integer control's dB scale (`"db"`)
+  from the card itself; checked against the AE-9 on 0.14.2, it gives the
+  same 20 scales as the 0.8.2 fixture.
+- New tests: `test_fixtures.py` (the controls, PipeWire and card files of a
+  snapshot agree, and the AE-9's is on `DRIVER_VERSION`) and
+  `test_driver_tools.py`.
+
 ## 0.8.2 (2026-12-21)
 
 The live AE-9 fake is re-snapshotted on the released driver 0.14.2 (Joe's
