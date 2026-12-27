@@ -352,9 +352,10 @@ class BoardsTest(unittest.TestCase):
         ae9_, ae7, ae5 = (ae9.MODELS[k] for k in ("ae9", "ae7", "ae5"))
         self.assertEqual([m.has("lighting") for m in (ae9_, ae7, ae5)], [False, False, False])
         self.assertEqual([m.has("encoder") for m in (ae9_, ae7, ae5)], [True, False, True])
-        self.assertEqual([m.has("input_select") for m in (ae9_, ae7, ae5)], [False, True, False])
-        self.assertTrue(ae9_.has("aux_in") and not ae5.has("front_mic") and not ae7.has("front_mic"))
-        self.assertEqual([m.features.get("speaker_codes") for m in (ae9_, ae7, ae5)], ["ae9", None, "ae9"])
+        self.assertEqual([m.has("input_select") for m in (ae9_, ae7, ae5)], [False, True, True])
+        self.assertTrue(ae9_.has("aux_in") and ae5.has("front_mic") and not ae7.has("front_mic"))
+        self.assertEqual([m.features.get("speaker_codes") for m in (ae9_, ae7, ae5)], ["ae9"] * 3)
+        self.assertEqual(ae5.features["lighting_option"], "ae5_led")   # kit 0.9.0
         self.assertTrue(ae9.CA0132_MODELS["ae5"].has("lighting"))   # the kernel's driver has it
         self.assertEqual(len(ae7.features["dac_filter_names"]), ae7.features["dac_filters"])
         self.assertEqual(ae7.features["hp_gain_names"][1], "Normal (32 - 149 ohm)")

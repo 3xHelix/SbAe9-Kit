@@ -2,6 +2,43 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.9.0 (2026-12-26)
+
+The AE-5 on driver 0.15.1: Line-In, the input choice, the front header and
+the opt-in LEDs.
+
+- `testing.ae5`: 79 controls, rc1's 76 plus three from 0.15.1-rc2
+  (6e776c1b): "Multipurpose Input Select" (Microphone / Line-In / Front
+  Microphone), "Line-In Capture Volume" (0-99, -90 dB in 1 dB steps, mute)
+  and the read-only "Front Panel Headphone Plugged". The idle DSP-mode state
+  stays rc1's. 0.15.1 renames "Card Headphone Headset-out Plugged" to "Card
+  Headphone Plugged". `card_info()` is rc2's (hp_custom cleared) with the
+  release's version "0.15.1" and srcversion, and 0.15.1's new module options
+  `ae5_led` and `ae5_led_global` (28); `RELEASE_SHA256` names the release
+  module (the srcversion doesn't tell 0.15.1 builds apart).
+- `led=True` (`controls()`, `FakeAe5Mixer`, `card_info()`): the driver
+  loaded with ae5_led=1, with its three CARD controls (`LED_CONTROLS`, in the
+  driver's place after "Line Out Virtualization Switch"; start values LEDs 0,
+  switch on, brightness 100):
+  "AE-5 On-Card LEDs" (bytes, R G B for LEDs 0-4), "LED Switch" and "LED
+  Brightness" (0-100).
+- `driver="0.15.0"` (`controls()`, `FakeAe5Mixer`, `card_info()`): the AE-5
+  as the released 0.15.0 has it (76 controls, the old jack name, 24
+  options), for an app's test of a card without 0.15.1's inputs.
+- `boards.MODELS["ae5"]`: `line_in`, `input_select` and `front_mic` are
+  True; new `lighting_option` "ae5_led" (as the AE-7's `dsd_option`:
+  `lighting` stays False, read the option or the controls). Driver 0.15.0
+  has none of these controls, so read them, as before.
+- The AE-9 fixtures' custom headphone profiles read "Custom 1-3" again and
+  `hp_custom` is empty: the snapshot had carried one system's own names.
+  A test keeps every fixture that way, and `tools/snapshot_card.py` now
+  clears them itself (`hp_custom` and the four custom profile names).
+- `AE5_WAITING["kernel"]` reads as a choice, not a fault: "The AE-5 is on
+  the kernel's own driver, which runs it well; the driver's experimental
+  AE-5 support is off." (the command and reboot flag unchanged).
+- `boards.MODELS["ae7"]`: `speaker_codes` "ae9", as the driver's source has
+  it; notes brought to 0.15.x.
+
 ## 0.8.3 (2026-12-23)
 
 The driver's commands by whichever name is installed, ready for driver

@@ -51,8 +51,11 @@ def controls():
                 value = m.get(c)
             else:
                 value = None
+            items = list(c.items)
+            if c.name == "Headphone Profile":    # hp_custom's names are the user's (kit 0.9.0)
+                items = [_custom_name(i, it, items) for i, it in enumerate(items)]
             spec = {"name": c.name, "type": c.type, "count": c.count, "min": c.min,
-                    "max": c.max, "items": list(c.items), "writable": c.writable,
+                    "max": c.max, "items": items, "writable": c.writable,
                     "inactive": c.inactive, "value": value}
             if c.type == mixer.TYPE_INTEGER:   # its dB scale from the TLV (kit 0.8.3)
                 db = m.db_scale(c)
@@ -97,13 +100,24 @@ def pipewire():
     return keep
 
 
+def _custom_name(i, item, items):
+    """The profile list ends with the four custom slots: their default names."""
+    first = len(items) - 4
+    return f"Custom {i - first + 1}" if i >= first else item
+
+
+def _params():
+    """The module options, hp_custom cleared (the user's headphone names)."""
+    params = {p: ae9.module_param(p) for p in sorted(os.listdir(ae9.MODULE_PARAMS))}
+    if "hp_custom" in params:
+        params["hp_custom"] = ""
+    return params
+
+
 def card():
     if CARD:
         return other_card()
-    params = {}
-    if os.path.isdir(ae9.MODULE_PARAMS):
-        for p in sorted(os.listdir(ae9.MODULE_PARAMS)):
-            params[p] = ae9.module_param(p)
+    params = _params() if os.path.isdir(ae9.MODULE_PARAMS) else {}
     base = f"/proc/asound/{ae9.CARD_ID}"
     pcms = sorted(p for p in os.listdir(base) if p.startswith("pcm")) if os.path.isdir(base) else []
     info = {}
@@ -140,7 +154,7 @@ def other_card():
     out = {"card_id": CARD, "driver": driver, "longname": mixer.card_longname(idx)}
     if os.path.isdir(ae9.MODULE_PARAMS) and driver != "snd_hda_intel":
         out.update(version=ae9.module_version(), srcversion=ae9.module_srcversion(),
-                   params={p: ae9.module_param(p) for p in sorted(os.listdir(ae9.MODULE_PARAMS))})
+                   params=_params())
     out["pcms"] = _pcm_info(f"/proc/asound/card{idx}")
     return out
 

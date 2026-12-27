@@ -16,6 +16,7 @@ SETS = {
     "ae9": ("ae9_controls_live.json", "pw_ae9_live.json", "ae9_card.json", testing.DRIVER_VERSION),
     "ae5": ("ae5_controls.json", "pw_ae5_live.json", "ae5_card.json", None),
 }
+COUNTS = {"ae9": 76, "ae5": 79}       # the AE-5: driver 0.15.1 (kit 0.9.0)
 
 
 def load(name):
@@ -54,13 +55,20 @@ class Fixtures(unittest.TestCase):
         for key, (controls, _, _, _) in SETS.items():
             with self.subTest(key):
                 specs = load(controls)
-                self.assertEqual(len(specs), 76)
+                self.assertEqual(len(specs), COUNTS[key])
                 for s in specs:
                     for f in ("name", "type", "count", "min", "max", "items", "value"):
                         self.assertIn(f, s, s.get("name"))
                     if "db" in s:
                         self.assertEqual(s["type"], 2, f"{s['name']}: dB on an integer only")
                         self.assertEqual(len(s["db"]), 3)
+
+    def test_no_personal_headphone_names(self):   # kit 0.9.0: hp_custom is the user's
+        for key, (controls, _, card, _) in SETS.items():
+            with self.subTest(key):
+                self.assertEqual(load(card)["params"].get("hp_custom", ""), "")
+                profile = next(s for s in load(controls) if s["name"] == "Headphone Profile")
+                self.assertEqual(profile["items"][-4:], [f"Custom {n}" for n in range(1, 5)])
 
     def test_ae9_has_its_db_scales(self):
         db = {s["name"]: s["db"] for s in load("ae9_controls_live.json") if "db" in s}

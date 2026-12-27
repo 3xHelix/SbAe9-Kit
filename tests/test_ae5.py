@@ -21,9 +21,11 @@ class Model(unittest.TestCase):
 
     def test_features_from_the_driver(self):
         f = boards.MODELS["ae5"].features
-        for word in ("lighting", "line_in", "input_select", "front_mic", "head_unit",
-                     "optical_in", "dsd", "direct_51", "aux_in"):
+        for word in ("lighting", "head_unit", "optical_in", "dsd", "direct_51", "aux_in"):
             self.assertFalse(f[word], word)
+        for word in ("line_in", "input_select", "front_mic"):   # kit 0.9.0: driver 0.15.1
+            self.assertTrue(f[word], word)
+        self.assertEqual(f["lighting_option"], ae5.LED_OPTION)
         self.assertEqual((f["hp_gain"], f["dac_filters"], f["optical_out_max"]), ("software", 3, 96000))
         self.assertEqual(f["direct_rates"][-1], 384000)
         self.assertEqual((f["direct_channels"], f["formats"]), (2, ("S32_LE",)))
@@ -62,7 +64,7 @@ class Controls(unittest.TestCase):
 
     def test_the_real_cards_controls(self):
         names = [c["name"] for c in ae5.controls()]
-        self.assertEqual(len(names), 76)
+        self.assertEqual(len(names), 79)            # kit 0.9.0: driver 0.15.1
         for n in ("Headphone Gain", "Card Front Plugged", "Noise Reduction Capture Volume",
                   "Mic Monitor Playback Switch", "Line Out Virtualization Switch",
                   "Direct Mode Switch", "SBX Switch", "Driver Health", "Card Model"):
@@ -71,6 +73,64 @@ class Controls(unittest.TestCase):
             self.assertNotIn(n, names)
         gain = next(c for c in ae5.controls() if c["name"] == "Headphone Gain")
         self.assertEqual(gain["items"], ["Low", "Normal", "High"])
+
+    def test_driver_0_15_1_inputs(self):          # kit 0.9.0
+        f = ae5.FakeAe5Mixer()
+        sel = f.controls["Multipurpose Input Select"]
+        self.assertEqual(sel.items, ["Microphone", "Line-In", "Front Microphone"])
+        self.assertEqual(f.get("Multipurpose Input Select"), 0)
+        f.set("Multipurpose Input Select", "Front Microphone")
+        self.assertEqual(f.get("Multipurpose Input Select"), 2)
+        line = f.controls["Line-In Capture Volume"]
+        self.assertEqual((line.min, line.max, f.get("Line-In Capture Volume")), (0, 99, 90))
+        self.assertEqual(tuple(f.db_scale("Line-In Capture Volume")), (-90.0, 1.0, True))
+        self.assertFalse(f.controls["Front Panel Headphone Plugged"].writable)
+        self.assertFalse(f.controls["Card Headphone Plugged"].writable)   # 0.15.1's name
+        self.assertNotIn("Card Headphone Headset-out Plugged", f.controls)
+        self.assertNotIn("Custom 1", ae5.controls()[0]["items"])
+        profile = next(c for c in ae5.controls() if c["name"] == "Headphone Profile")
+        self.assertEqual(profile["items"][-4:], ["Custom 1", "Custom 2", "Custom 3", "Custom 4"])
+
+    def test_leds_are_opt_in(self):                # kit 0.9.0: ae5_led=1
+        names = {c["name"] for c in ae5.controls()}
+        led = ae5.FakeAe5Mixer(led=True)
+        self.assertEqual(set(led.controls) - names,
+                         {"AE-5 On-Card LEDs", "LED Switch", "LED Brightness"})
+        self.assertFalse(names & {"AE-5 On-Card LEDs", "LED Switch", "LED Brightness"})
+        leds = led.controls["AE-5 On-Card LEDs"]
+        self.assertEqual((leds.count, leds.iface), (15, 0))     # R G B x 5, CARD
+        led.set_bytes("AE-5 On-Card LEDs", bytes([255, 0, 0]))
+        self.assertEqual(led.get_bytes("AE-5 On-Card LEDs")[:4], bytes([255, 0, 0, 0]))
+        self.assertEqual(led.controls["LED Brightness"].max, 100)
+        specs = ae5.controls(led=True)              # the driver's order: numids 17-19
+        self.assertEqual([s["name"] for s in specs[15:20]],
+                         ["Line Out Virtualization Switch", "AE-5 On-Card LEDs", "LED Switch",
+                          "LED Brightness", "Card Answering"])
+        self.assertEqual(led.controls["LED Switch"].numid, 18)
+        self.assertEqual((led.get("LED Switch"), led.get("LED Brightness")), (True, 100))
+        self.assertEqual(led.get_bytes("AE-5 On-Card LEDs")[3:], bytes(12))
+        self.assertEqual(specs[-1]["name"], "Card Model")
+        self.assertEqual(ae5.controls()[-1]["name"], "Card Model")    # unchanged
+        self.assertEqual(ae5.card_info()["params"]["ae5_led"], "N")
+        self.assertEqual(ae5.card_info(led=True)["params"]["ae5_led"], "Y")
+        self.assertEqual(len(ae5.card_info()["params"]), 28)       # 0.15.1's 28 options
+
+    def test_driver_0_15_0(self):                  # kit 0.9.0: apps test both drivers
+        old = ae5.controls(driver="0.15.0")
+        names = [s["name"] for s in old]
+        self.assertEqual(len(names), 76)
+        self.assertIn("Card Headphone Headset-out Plugged", names)
+        for n in ae5.NEW_IN_0_15_1 + ("Card Headphone Plugged",):
+            self.assertNotIn(n, names)
+        f = ae5.FakeAe5Mixer(driver="0.15.0")
+        self.assertNotIn("Multipurpose Input Select", f.controls)
+        info = ae5.card_info(driver="0.15.0")
+        self.assertEqual((info["version"], len(info["params"])), ("0.15.0", 24))
+        self.assertEqual(len(ae5.card_info()["params"]), 28)
+        with self.assertRaises(ValueError):
+            ae5.controls(led=True, driver="0.15.0")
+        with self.assertRaises(ValueError):
+            ae5.card_info(driver="0.14.2")
 
     def test_card_model(self):
         self.assertEqual(ae5.FakeAe5Mixer().controls["Card Model"].items, [ae5.PLUS_NAME])
@@ -145,9 +205,9 @@ class PipeWire(unittest.TestCase):
         self.assertEqual(props[1]["node.name"], "alsa_output.pci-0000_0a_00.0.analog-stereo")
         self.assertEqual((props[1]["alsa.card_name"], props[2]["api.alsa.path"]),
                          (ae5.NAME, "hw:2,4"))
-        self.assertEqual(ae5.card_info()["version"], "0.15.0-rc1")
+        self.assertEqual(ae5.card_info()["version"], "0.15.1")   # kit 0.9.0
         from sbae9kit import ae9
-        self.assertEqual(ae9.version_tuple(ae5.card_info()["version"])[:3], (0, 15, 0))
+        self.assertEqual(ae9.version_tuple(ae5.card_info()["version"])[:3], (0, 15, 1))
 
     def test_fallback_is_the_real_pair(self):
         objs = ae5.pw_objects(profile=False)
@@ -191,6 +251,8 @@ class Waiting(unittest.TestCase):
         text, command, reboot = boards.AE5_WAITING["kernel"]
         self.assertEqual((command, reboot), ("sudo ae9-ae5-enable", True))
         self.assertIn("AE-5", text)
+        self.assertTrue(text.startswith("The AE-5 is on the kernel's own driver, which runs it"))
+        self.assertNotIn(":", text)          # kit 0.9.0: a choice, not a fault
 
     def test_ours_or_unbound(self):
         root = self.root()
