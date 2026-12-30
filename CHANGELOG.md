@@ -2,6 +2,39 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.9.1 (2026-12-30)
+
+The fake card behaves more like the real one, and the open PCM's format and
+native DSD come from the kit.
+
+- `testing.mixer.FakeMixer`, as the released driver 0.15.1 does (with
+  `driver_rules`, the default for the live card and the AE-5):
+  - "EQ Preset" sets the pre-gain and the ten bands to its curve
+    (`EQ_PRESETS`, shown in whole dB as the driver rounds them, `eq_step()`)
+    and sends a VALUE event for every other DSP control, even for the same
+    item again.
+  - "Scout Mode Switch" on saves Smart Volume (switch, level, mode), the EQ
+    Switch and the EQ, then sets Smart Volume on at 90 in mode 0 and the EQ
+    on with Scout's curve (`EQ_SCOUT`); off puts them back. Same events.
+  - "Headphone Virtualization Switch" stays on where the board can't turn
+    it off (`hp_virt_off=False`, the AE-5's default): off snaps back.
+- `FakeMixer`, always, as the kernel does: a write to a read-only control
+  raises AlsaError(EPERM) and isn't logged in `.writes` (use `external()`
+  or `plug()` for what the card itself changes), and a write that changes
+  nothing sends no event (it's still logged).
+- `FakeMixer.plug(name, plugged=True)`: a jack's plug control changes; on the
+  head unit's 3.5 mm headphone jack with "Head Unit Auto Switch" on, "Head
+  Unit Output" follows (headphones in, speakers out).
+- `ae9.pcm_stream()`, `pcm_format()`, `hw_params_fields()`, `dsd_info()`,
+  `DSD_BITS`, `DSD64_HZ`: the open PCM's hw_params fields, its format, and a
+  native DSD stream's bit clock and name ("DSD64"). SBC and AudioMon each
+  had their own; `testing.fake_hw_params()` opens a PCM in a fake tree.
+- `testing.pipewire.FakePipeWire`: the AE-9's nodes keep the snapshot's
+  params (EnumFormat, Format, Props ...), as other cards' did; `restart()`
+  is a PipeWire restart (every object back with new ids, app streams
+  reconnected, captures and hand-made links gone; `.restarts` counts).
+- Removed `ae9.AE9_KEYS`: nothing used it.
+
 ## 0.9.0 (2026-12-26)
 
 The AE-5 on driver 0.15.1: Line-In, the input choice, the front header and
