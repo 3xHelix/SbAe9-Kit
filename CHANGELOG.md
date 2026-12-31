@@ -2,6 +2,16 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.9.3 (2026-12-30)
+
+- The live AE-9 fake is on the released driver 0.15.2 (`testing.DRIVER_VERSION`
+  "0.15.2", was "0.14.2"): `ae9_card.json` (version, srcversion, the module
+  options 0.15.x added: ae5, ae5_led, ae5_led_global, dac_lock_wait_ms,
+  dac_start_win; ae7=1) and `pw_ae9_live.json` (WirePlumber's
+  `api.acp.pro-channels`, the Analog Out's headroom) re-snapshotted idle in DSP
+  mode on 2026-12-30. The AE-9's controls are unchanged since 0.14.2, so
+  `ae9_controls_live.json` stays as it was.
+
 ## 0.9.2 (2026-12-30)
 
 - New `sbae9kit.testing.ae7`: a live AE-7 fake from a real Sound Blaster AE-7
