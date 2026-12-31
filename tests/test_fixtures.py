@@ -15,8 +15,9 @@ from sbae9kit.testing import fixture_path  # noqa: E402
 SETS = {
     "ae9": ("ae9_controls_live.json", "pw_ae9_live.json", "ae9_card.json", testing.DRIVER_VERSION),
     "ae5": ("ae5_controls.json", "pw_ae5_live.json", "ae5_card.json", None),
+    "ae7": ("ae7_controls.json", "pw_ae7_live.json", "ae7_card.json", None),
 }
-COUNTS = {"ae9": 76, "ae5": 79}       # the AE-5: driver 0.15.1 (kit 0.9.0)
+COUNTS = {"ae9": 76, "ae5": 79, "ae7": 78}   # the AE-5 and AE-7: driver 0.15.1
 
 
 def load(name):

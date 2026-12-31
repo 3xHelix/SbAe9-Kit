@@ -2,6 +2,36 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.9.2 (2026-12-30)
+
+- New `sbae9kit.testing.ae7`: a live AE-7 fake from a real Sound Blaster AE-7
+  on driver 0.15.1 (snapshot 2026-12-30): `FakeAe7Mixer` (78 controls, idle,
+  DSP mode, headphone virtualization stays on as on the AE-5), `pw_objects()`
+  (Analog Out, Optical Out, Mic-in, What U Hear) and `card_info()`. New
+  fixtures `ae7_controls.json`, `pw_ae7_live.json`, `ae7_card.json`.
+- The AE-7 keeps Creative's AE-7 jack name "Card Headphone Headset-out
+  Plugged"; 0.15.1's rename to "Card Headphone Plugged" is the AE-5's only.
+  The model row (`boards.MODELS["ae7"]`) already matched the card.
+- `waiting()` has a new state, "firmware": the AE-7 / AE-5 opt-in is on
+  (`etc/modprobe.d/<key>-override.conf` or its udev rule) but Creative's DSP
+  firmware (`creative-ae9/ctefx-desktop.bin` and `ctefx-ae9-overlay.bin` in
+  `/lib/firmware`, `/lib/firmware/updates` or `/etc/firmware`) isn't there.
+  Driver 0.15.2 checks for it first, so the card stays on the kernel's driver
+  (or, an ASMedia AE-7, on none), and the apps used to say the support was
+  off. `WAITING[key]["firmware"]` words, `firmware_command()` ("sudo
+  ae-get-firmware <Creative's AE-9 installer .exe>", by installed name; then
+  reboot), `firmware_missing()`, `opted_in()`, and `testing.fake_opt_in()`.
+  If both images are only in the old place (`/lib/firmware`, by their AE-9
+  sizes; the driver takes them but the hand-over doesn't), `waiting_info()`
+  offers the opt-in command instead (`sudo ae-ae7-enable`, which copies them
+  into `creative-ae9/`; then reboot): `old_firmware()`, `OLD_FIRMWARE`.
+  Apps that pick their own words by state should add "firmware".
+- `make_fake_capture(..., reconnect=True)`: after `FakePipeWire.restart()`
+  the next `take()` makes the capture node again with a new id, as a real
+  pw-record capture that restarts does (`.reconnects` counts them);
+  `reconnect=False` keeps the old behaviour (gone for good). A stopped
+  capture stays stopped.
+
 ## 0.9.1 (2026-12-30)
 
 The fake card behaves more like the real one, and the open PCM's format and

@@ -14,9 +14,9 @@ def which_of(*installed):
     return lambda name: f"/usr/bin/{name}" if name in installed else None
 
 
-NEW = which_of("ae-reload", "ae9-reload", "ae-ae7-enable", "ae9-ae7-enable",
+NEW = which_of("ae-reload", "ae9-reload", "ae-get-firmware", "ae9-get-firmware", "ae-ae7-enable", "ae9-ae7-enable",
                "ae-ae5-enable", "ae9-ae5-enable")          # 0.15.1: both, old ones links
-OLD = which_of("ae9-reload", "ae9-ae7-enable", "ae9-ae5-enable")   # 0.15.0 and earlier
+OLD = which_of("ae9-reload", "ae9-get-firmware", "ae9-ae7-enable", "ae9-ae5-enable")   # 0.15.0 and earlier
 NONE = which_of()
 
 
@@ -51,8 +51,9 @@ class DriverTools(unittest.TestCase):
         for key, states in boards.WAITING.items():
             for state, (text, command, reboot) in states.items():
                 with self.subTest(key=key, state=state):
-                    self.assertEqual(boards.waiting_info(key, state, OLD), (text, command, reboot))
-                    new = boards.waiting_info(key, state, NEW)[1]
+                    empty = os.path.join(os.sep, "nonexistent-kit-root")   # not this PC's firmware
+                    self.assertEqual(boards.waiting_info(key, state, OLD, empty), (text, command, reboot))
+                    new = boards.waiting_info(key, state, NEW, empty)[1]
                     self.assertTrue(new.startswith("sudo ae-" if reboot else "ae-"), new)
 
     def test_constants_keep_the_old_names(self):

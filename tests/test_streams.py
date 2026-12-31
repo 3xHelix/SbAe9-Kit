@@ -82,6 +82,39 @@ class PipeWireRestart(unittest.TestCase):
         self.assertIsNone(pw.node(SINK))
 
 
+class CaptureAfterRestart(unittest.TestCase):     # kit 0.9.2 (AudioMon's idea)
+
+    def capture(self, pw, **kw):
+        from sbae9kit.testing.pipewire import make_fake_capture
+        return make_fake_capture(pw, {2: ("FL", "FR")}, **kw)("meter", "Meter", 2)
+
+    def test_comes_back_as_a_new_node(self):
+        pw = FakePipeWire()
+        cap = self.capture(pw)
+        old = cap.nid
+        pw.restart()
+        self.assertNotIn(old, pw.objects)
+        cap.take()
+        self.assertNotEqual(cap.nid, old)
+        self.assertIn(cap.nid, pw.objects)
+        self.assertEqual(pw.props(cap.nid)["node.name"], "meter")
+        self.assertEqual(cap.reconnects, 1)
+        cap.take()
+        self.assertEqual(cap.reconnects, 1)          # once per restart
+
+    def test_off_or_stopped_stays_gone(self):
+        pw = FakePipeWire()
+        cap = self.capture(pw, reconnect=False)
+        pw.restart()
+        cap.take()
+        self.assertNotIn(cap.nid, pw.objects)
+        cap = self.capture(pw)
+        cap.stop()
+        cap.take()
+        self.assertNotIn(cap.nid, pw.objects)
+        self.assertEqual(cap.reconnects, 0)
+
+
 class Ae9NodeParams(unittest.TestCase):
 
     def test_the_snapshots_params_stay(self):

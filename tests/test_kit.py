@@ -254,7 +254,7 @@ class BoardsTest(unittest.TestCase):
         self.assertIsNone(ae9.ae7_waiting())                       # ours runs it
         t.fake_ae7_pci(root, driver=None)
         self.assertEqual(ae9.ae7_waiting(root), "unbound")         # root= works too
-        self.assertEqual(set(ae9.AE7_WAITING), {"kernel", "parked", "unbound"})
+        self.assertEqual(set(ae9.AE7_WAITING), {"kernel", "parked", "unbound", "firmware"})
         self.assertEqual([ae9.AE7_WAITING[k][1:] for k in ("kernel", "parked", "unbound")],
                          [(ae9.AE7_ENABLE, True), (ae9.AE7_ENABLE, True), (ae9.AE7_STATUS, False)])
         self.assertIn("parked", ae9.AE7_WAITING["parked"][0])
