@@ -2,6 +2,31 @@
 
 SbAe9-Kit: the shared base of SbAe9-SBC and SbAe9-AudioMon.
 
+## 0.10.0 (2027-01-01)
+
+Pairs with driver 0.15.3. The fake card's default changes, so apps may need to
+update tests that relied on greyed-out controls.
+
+- Driver 0.15.3 never greys the effects, EQ, SBX or speaker controls (alsactl
+  restore skipped greyed controls, so effects saved in Direct Mode were lost
+  at each reboot). `FakeMixer(greys=False)` is the new default: every control
+  stays active, the snapshot's flags too, and no INFO events. `greys=True`
+  gives the drivers before 0.15.3. New `FakeMixer.heard()`: which stages are
+  in the path by the driver's rule (EQ: Direct Mode off and SBX on or Scout
+  Mode off), for apps that now work it out themselves.
+- `sbx_lock`: on 0.15.3 the AE-9 keeps an SBX write in Direct Mode (nothing
+  is sent until Direct Mode goes off); the AE-7 and AE-5 keep the lock
+  (`FakeAe7Mixer` / `FakeAe5Mixer` pass `sbx_lock=True`). Default: as
+  `greys`.
+- The AE-5 fake defaults to `driver="0.15.3"`: `ae5_led` defaults to 1, so
+  the three LED controls are there unless `led=False`; `card_info()` says
+  0.15.3 with `ae5_led` "Y". `driver="0.15.1"` (0.15.2 is the same) and
+  "0.15.0" keep the old behaviour (LEDs only with `led=True`, greying on).
+- `ae9.dump_dirs()` / `ae9.dump_files(reports=False)`: 0.15.3's
+  `ae-full-dump` writes `~/ae-dumps/ae9|ae7|ae5-dump-<stamp>.txt` (and
+  `-report-<stamp>.tar.gz`); older dumps stay in `~/ae9-dumps`, which may be a
+  link to the new folder. Both are read, `ae-dumps` first, newest first.
+
 ## 0.9.3 (2026-12-30)
 
 - The live AE-9 fake is on the released driver 0.15.2 (`testing.DRIVER_VERSION`

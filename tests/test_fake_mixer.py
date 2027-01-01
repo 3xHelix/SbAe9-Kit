@@ -50,7 +50,8 @@ class FakeMixerTest(unittest.TestCase):
         self.assertEqual(len(old.controls), 36)
 
     def test_driver_rules_direct_mode_and_sbx(self):
-        m = self.m
+        m = FakeMixer(0, greys=True)     # the drivers before 0.15.3 (kit 0.10.0)
+        self.addCleanup(m.close)
         m.external("Scout Mode Switch", False)
         m.direct_mode(sbx=False)                                       # whatever the snapshot had
         self.assertTrue(m.get("Direct Mode Switch") and m.controls["SBX Switch"].inactive)
@@ -85,7 +86,7 @@ class FakeMixerTest(unittest.TestCase):
         self.assertTrue(all(m.controls[n].inactive for n in m.controls
                             if n.startswith(("FX ", "EQ ", "Speaker ")) or n == "SBX Switch"))
         self.assertTrue(m.get("SBX Switch"))                           # keeps its value
-        before = FakeMixer(0, live=True, eq_alone=False)               # driver 0.13: EQ needs SBX
+        before = FakeMixer(0, live=True, eq_alone=False, greys=True)   # driver 0.13: EQ needs SBX
         self.addCleanup(before.close)
         before.external("Scout Mode Switch", False)
         before.direct_mode(sbx=False)

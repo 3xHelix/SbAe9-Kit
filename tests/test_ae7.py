@@ -30,7 +30,7 @@ class Controls(unittest.TestCase):
     def test_as_the_ae5_but_its_own_jack(self):
         # SBAE9, 2026-12-30: each card keeps Creative's name for its jack
         a7 = {c["name"] for c in ae7.controls()}
-        a5 = {c["name"] for c in ae5.controls()}
+        a5 = {c["name"] for c in ae5.controls(led=False)}
         self.assertEqual(a7 - a5, {ae7.JACK})
         self.assertEqual(a5 - a7, {"Card Headphone Plugged", "Front Panel Headphone Plugged"})
 
@@ -54,13 +54,22 @@ class Controls(unittest.TestCase):
         dac = next(c for c in ae7.controls() if c["name"] == "DAC Filter")
         self.assertEqual(len(dac["items"]), f["dac_filters"])
 
-    def test_driver_rules(self):
-        f = ae7.FakeAe7Mixer()
+    def test_driver_rules(self):                  # drivers before 0.15.3
+        f = ae7.FakeAe7Mixer(greys=True)
         self.assertTrue(f.controls["FX Surround Switch"].inactive)     # SBX off
         f.set("SBX Switch", True)
         self.assertFalse(f.controls["FX Surround Switch"].inactive)
         f.set("Direct Mode Switch", True)
         self.assertTrue(f.controls["SBX Switch"].inactive)
+
+    def test_driver_0_15_3(self):                 # kit 0.10.0: nothing greyed, SBX still locked
+        f = ae7.FakeAe7Mixer()
+        self.assertFalse(any(c.inactive for c in f.controls.values()))
+        f.set("SBX Switch", False)
+        f.set("Direct Mode Switch", True)
+        self.assertFalse(any(c.inactive for c in f.controls.values()))
+        f.set("SBX Switch", True)
+        self.assertFalse(f.get("SBX Switch"))                          # the AE-7 keeps the lock
 
     def test_hp_virt_stays_on(self):
         f = ae7.FakeAe7Mixer()
